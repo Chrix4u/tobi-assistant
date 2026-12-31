@@ -22,7 +22,7 @@ jobs:
       # A FULL JDK is required: AGP's javac step needs jlink/javac, which
       # headless JREs lack.
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
