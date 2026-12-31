@@ -41,6 +41,6 @@ Write-Host "==> SHA-256 checksums"
 Get-ChildItem $out -Filter "Tobi-Assistant-0.1.0*" | ForEach-Object {
     $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
     "$hash  $($_.Name)" | Tee-Object -Variable line
-    Add-Content (Join-Path $out "SHA256SUMS.txt") $line
+    Add-Content (Join-Path $out "SHA256SUMS-windows.txt") $line
 }
 Write-Host "Done. Artifacts in $out"

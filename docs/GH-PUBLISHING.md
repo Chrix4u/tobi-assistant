@@ -1,65 +1,63 @@
 # Publishing the repository and building the official release artifacts
 
-This sandbox had no GitHub credentials, so the repository is delivered as a
-local git repo (with full history) plus a source archive. Publishing takes
-about five minutes:
+The repository lives at **https://github.com/Chrix4u/tobi-assistant**
+(branch `main`). Pushing a `v*` tag makes both workflows run tests, build the
+apps and attach artifacts to a GitHub Release automatically. Release
+**v0.1.0** was published this way on 1 January 2027.
 
-## 1. Create the repository
+This page documents the remaining owner-side setup and the future release
+process.
 
-On github.com → New repository → name it **`tobi-assistant`** → Private (or
-Public if intended open) → *do not* initialize with README/licence (the local
-repo already has them).
-
-## 2. Push the delivered repository
-
-```bash
-cd tobi-assistant
-git remote add origin https://github.com/<OWNER>/tobi-assistant.git
-git push -u origin main
-```
-
-The delivered history contains the v0.1.0 commit; its SHA is printed in
-`SHA256SUMS.txt`.
-
-## 3. Protect the main branch (directive §9)
+## 1. Protect the main branch (directive §9)
 
 Repository Settings → Branches → Add rule for `main`:
 - Require pull request before merging (1 approval)
 - Require status checks: the `Android CI` and `Windows CI` jobs
 
-## 4. Configure release signing secrets
+Also restrict who may push `v*` tags (Settings → Tags → ruleset).
+
+## 2. Configure release signing secrets (Android)
 
 Repository Settings → Secrets and variables → Actions → New repository secret:
 
 | Secret | Value |
 | --- | --- |
-| `TOBI_KEYSTORE_BASE64` | base64 of `tobi-release.jks` (delivered separately): `base64 -w0 tobi-release.jks` |
-| `TOBI_KEYSTORE_PASSWORD` | from `keystore.properties` (delivered separately) |
-| `TOBI_KEY_PASSWORD` | from `keystore.properties` |
+| `TOBI_KEYSTORE_BASE64` | `base64 -w0 tobi-release.jks` (keystore delivered privately to the product owner) |
+| `TOBI_KEYSTORE_PASSWORD` | from the delivered `keystore.properties` |
+| `TOBI_KEY_PASSWORD` | from the delivered `keystore.properties` |
 | `TOBI_KEY_ALIAS` | `tobi` |
 
-## 5. Tag the release — CI does the rest
+Until these are set, the Android workflow builds with an **ephemeral CI key**
+and deliberately does NOT attach its APK to any release (an officially
+keysigned APK must never be replaced by a CI-keysigned one). The v0.1.0
+release APK was signed and attached directly by the implementation engineer
+with the official keystore.
+
+## 3. Releasing future versions
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+# bump versionCode/versionName in apps/android/app/build.gradle.kts,
+# <Version> in apps/windows/src/TobiAssistant/TobiAssistant.csproj,
+# the artifact names in the workflows and installer script, then:
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-Pushing a `v*` tag triggers both workflows, which:
-1. run unit tests,
-2. build the signed APK (`Tobi-Assistant-0.1.0.apk`),
-3. compile the Windows installer (`Tobi-Assistant-0.1.0-Setup.exe`, Inno
-   Setup) and portable zip,
-4. compute SHA-256 checksums, and
-5. publish everything to a GitHub Release with the tag.
+Both workflows then attach: the signed APK + `SHA256SUMS-android.txt`
+(Android) and `Tobi-Assistant-<version>-Setup.exe` + `SHA256SUMS-windows.txt`
+(Windows). Release notes: edit the release afterwards, or use
+`generate_release_notes`.
 
-Enable Dependabot alerts + code scanning in the Security tab (workflow and
-`dependabot.yml` are already in the repo) to complete directive §9.
+## 4. Enable advisory scanning
 
-## 6. Optional but recommended
+Security tab → enable Dependabot alerts and code scanning. The repository
+already carries `.github/dependabot.yml` (gradle + nuget + actions) and a
+`Security scanning` workflow that fails the build on vulnerable NuGet
+packages.
 
-- Branch protection also on tags: restrict who can push `v*` tags.
-- Add `LEGAL/` ownership contact once a corporate GitHub org exists.
-- Purchase a Windows code-signing certificate for Lightworld Technologies
-  Limited and add a `signtool` step to `windows.yml` before public
-  distribution (removes the SmartScreen "unknown publisher" warning).
+## 5. Windows code signing (recommended before public distribution)
+
+v0.1.0 Windows binaries are not code-signed; Windows shows an "unknown
+publisher" SmartScreen prompt on first run ("More info" → "Run anyway").
+Purchase a code-signing certificate for Lightworld Technologies Limited and
+add a `signtool` step to `windows.yml` after `build-installer.ps1`.

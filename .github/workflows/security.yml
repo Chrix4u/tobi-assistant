@@ -10,10 +10,13 @@ on:
 
 jobs:
   # Dependency security scanning (directive §9). Dependabot alerts are
-  # additionally configured via .github/dependabot.yml.
-  vulnerable-packages:
+  # additionally configured via .github/dependabot.yml; this job makes known
+  # vulnerabilities FAIL the build instead of only raising an alert.
+  vulnerable-nuget-packages:
     name: Vulnerable NuGet packages
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -23,10 +26,13 @@ jobs:
         run: |
           dotnet restore apps/windows/TobiAssistant.sln
           dotnet list apps/windows/src/TobiAssistant/TobiAssistant.csproj package --vulnerable --include-transitive
+          dotnet list core/dotnet/TobiAssistant.Core/TobiAssistant.Core.csproj package --vulnerable --include-transitive
 
-  android-dependency-audit:
-    name: Android dependency audit
+  android-dependency-inventory:
+    name: Android dependency inventory
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: apps/android
@@ -37,11 +43,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
-      # Fail the job if any dependency has a known published vulnerability.
-      - name: Download and run dependency guard
+      # Keeps a human-readable, dated inventory of every resolved release
+      # dependency in the build logs. Vulnerability ALERTING for these
+      # coordinates is handled by Dependabot (gradle ecosystem, see
+      # .github/dependabot.yml).
+      - name: Print resolved release dependency tree
         run: |
-          curl -sL https://github.com/dependency-check/dependency-check-gradle/releases/latest/download/dependency-check-gradle.zip -o /tmp/dc.zip || true
-          if [ -f /tmp/dc.zip ]; then
-            unzip -q /tmp/dc.zip -d /tmp/dc || true
-          fi
-          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath

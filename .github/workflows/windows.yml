@@ -11,6 +11,8 @@ jobs:
   test:
     name: Core unit tests (cross-platform)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -18,11 +20,20 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Run Core tests
         run: dotnet test core/dotnet/TobiAssistant.Core.Tests/TobiAssistant.Core.Tests.csproj -c Release --logger "trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-core-test-results
+          path: core/dotnet/TobiAssistant.Core.Tests/TestResults/
+          if-no-files-found: warn
 
   build:
-    name: Build, test and package Windows app
+    name: Build, package and release Windows app
     runs-on: windows-latest
     needs: test
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -36,26 +47,27 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
-      - name: Build installer + portable zip + checksums
+      - name: Build installer, portable zip and checksums
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File apps/windows/installer/build-installer.ps1
 
-      - name: Upload installer artifacts
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Tobi-Assistant-Windows
           path: |
             download/Tobi-Assistant-0.1.0-Setup.exe
             download/Tobi-Assistant-0.1.0-Portable-win-x64.zip
-            download/SHA256SUMS.txt
+            download/SHA256SUMS-windows.txt
           if-no-files-found: error
 
-      - name: Create GitHub release with checksums
+      - name: Attach installer to the GitHub release
+        # Attaches the CI-built Setup.exe and its checksum to the release for
+        # this tag. The portable zip on the release was published with the
+        # release itself; this step never replaces it (names differ).
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
           files: |
             download/Tobi-Assistant-0.1.0-Setup.exe
-            download/Tobi-Assistant-0.1.0-Portable-win-x64.zip
-            download/SHA256SUMS.txt
+            download/SHA256SUMS-windows.txt
