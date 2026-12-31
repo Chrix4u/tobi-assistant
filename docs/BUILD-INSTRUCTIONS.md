@@ -19,8 +19,8 @@ cd apps/android
 
 export ANDROID_HOME=$HOME/android-sdk           # adapt
 ./gradlew :app:testReleaseUnitTest              # JVM unit tests
+./gradlew :app:lintRelease                      # lint; accessibility checks are fatal
 ./gradlew :app:assembleRelease                  # -> app/build/outputs/apk/release/app-release.apk
-./gradlew :app:lintRelease                      # accessibility + lint checks
 ```
 
 Toolchain: Gradle 8.9, AGP 8.5.2, Kotlin 2.0.20, compileSdk 34, minSdk 24,
@@ -92,7 +92,8 @@ teams that prefer MSI.
 
 ```bash
 python3 -I scripts/make_test_images.py                       # images (needs Pillow)
-dotnet run --project tests/fixtures/pdf-fixture-gen -- tests/fixtures   # PDFs
+dotnet run --project tests/fixtures/pdf-fixture-gen -- tests/fixtures   # PDFs (Unicode font embedded)
+python3 -I scripts/audit_android_deps.py                     # advisory audit (from apps/android)
 ```
 
 ## 4. CI / release

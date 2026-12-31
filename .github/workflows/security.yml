@@ -9,12 +9,11 @@ on:
     - cron: "0 6 * * 1"
 
 jobs:
-  # Dependency security scanning (directive §9). Dependabot alerts are
-  # additionally configured via .github/dependabot.yml; this job makes known
-  # vulnerabilities FAIL the build instead of only raising an alert.
+  # TA-001A P2-16: ENFORCEABLE vulnerability scanning on both platforms —
+  # known vulnerabilities FAIL the build instead of only raising an alert.
   vulnerable-nuget-packages:
-    name: Vulnerable NuGet packages
-    runs-on: windows-latest
+    name: Vulnerable NuGet packages (enforced)
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -22,32 +21,51 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: dotnet list package --vulnerable
+      - name: Restore
+        run: dotnet restore apps/windows/src/TobiAssistant/TobiAssistant.csproj -r win-x64
+      - name: Fail the build when any vulnerable package is present
+        shell: pwsh
         run: |
-          dotnet restore apps/windows/TobiAssistant.sln
-          dotnet list apps/windows/src/TobiAssistant/TobiAssistant.csproj package --vulnerable --include-transitive
-          dotnet list core/dotnet/TobiAssistant.Core/TobiAssistant.Core.csproj package --vulnerable --include-transitive
+          $output = dotnet list apps/windows/src/TobiAssistant/TobiAssistant.csproj package --vulnerable --include-transitive 2>&1
+          $output
+          # dotnet exits non-zero when vulnerabilities are found; assert both
+          # the exit code AND the report text so the check cannot silently pass.
+          if ($LASTEXITCODE -ne 0 -or $output -match "has the following vulnerable packages") {
+            Write-Host "::error::Vulnerable NuGet packages found — failing the build."
+            exit 1
+          }
+          Write-Host "No vulnerable NuGet packages in the Windows app."
+          $coreOutput = dotnet list core/dotnet/TobiAssistant.Core/TobiAssistant.Core.csproj package --vulnerable --include-transitive 2>&1
+          $coreOutput
+          if ($LASTEXITCODE -ne 0 -or $coreOutput -match "has the following vulnerable packages") {
+            Write-Host "::error::Vulnerable NuGet packages found in Core — failing the build."
+            exit 1
+          }
+          Write-Host "No vulnerable NuGet packages in Core."
 
-  android-dependency-inventory:
-    name: Android dependency inventory
+  vulnerable-android-packages:
+    name: Vulnerable Android packages (enforced)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: android-actions/setup-android@v4
-      # Keeps a human-readable, dated inventory of every resolved release
-      # dependency in the build logs. Vulnerability ALERTING for these
-      # coordinates is handled by Dependabot (gradle ecosystem, see
-      # .github/dependabot.yml).
-      - name: Print resolved release dependency tree
+      # Checks every resolved release dependency against the GitHub Advisory
+      # Database and fails on any hit. Maven-ecosystem advisory coverage is
+      # thinner than npm/pip; Dependabot alerting (enabled separately in the
+      # repository Security tab, plus .github/dependabot.yml) is the second net.
+      - name: Audit resolved release dependencies
+        working-directory: apps/android
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath
+          python3 ../../scripts/audit_android_deps.py

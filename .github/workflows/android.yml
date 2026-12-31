@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: Build, test and package Android app
+    name: Build, test, lint and package Android app
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -35,6 +35,15 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
 
+      # TA-001A P2-18: the artifact version is derived from the Gradle
+      # versionName — never hard-coded.
+      - name: Derive version
+        id: version
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk_name=Tobi-Assistant-$VERSION.apk" >> "$GITHUB_OUTPUT"
+
       - name: Prepare signing keystore
         id: keystore
         env:
@@ -43,7 +52,6 @@ jobs:
           if [ -n "$TOBI_KEYSTORE_BASE64" ]; then
             printf '%s' "$TOBI_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tobi-release.jks"
             echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "apk_name=Tobi-Assistant-0.1.0.apk" >> "$GITHUB_OUTPUT"
           else
             # No signing secret configured: build with an ephemeral key so the
             # workflow artifact stays installable for testing. CI-keysigned
@@ -54,18 +62,22 @@ jobs:
               -storepass tobi-ci -keypass tobi-ci \
               -dname "CN=Tobi Assistant CI, O=Lightworld Technologies Limited, C=GH"
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "apk_name=Tobi-Assistant-0.1.0-ci.apk" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Unit tests and release build
+      # TA-001A P2-15: unit tests AND lint (with accessibility checks made
+      # fatal in app/build.gradle.kts) both gate the build.
+      - name: Unit tests and lint (accessibility checks enforced)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease
+
+      - name: Release build
         env:
           TOBI_KEYSTORE_FILE: ${{ runner.temp }}/tobi-release.jks
           TOBI_KEYSTORE_PASSWORD: ${{ secrets.TOBI_KEYSTORE_PASSWORD }}
           TOBI_KEY_PASSWORD: ${{ secrets.TOBI_KEY_PASSWORD }}
           TOBI_KEY_ALIAS: ${{ secrets.TOBI_KEY_ALIAS }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:testReleaseUnitTest
           if [ "${{ steps.keystore.outputs.signed }}" != "true" ]; then
             export TOBI_KEYSTORE_FILE="$RUNNER_TEMP/ci.jks"
             export TOBI_KEYSTORE_PASSWORD=tobi-ci
@@ -77,37 +89,37 @@ jobs:
       - name: Collect outputs
         run: |
           mkdir -p artifacts
-          cp app/build/outputs/apk/release/app-release.apk "artifacts/${{ steps.keystore.outputs.apk_name }}"
+          cp app/build/outputs/apk/release/app-release.apk "artifacts/${{ steps.version.outputs.apk_name }}"
+          cp -r app/build/reports artifacts/lint-and-test-reports || true
 
-      - name: Upload test results
+      - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-test-results
-          path: apps/android/app/build/test-results/
+          name: android-test-and-lint-reports
+          path: |
+            apps/android/artifacts/lint-and-test-reports/
+            apps/android/app/build/test-results/
           if-no-files-found: warn
 
       - name: Upload APK (workflow artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.keystore.outputs.apk_name }}
-          path: apps/android/artifacts/${{ steps.keystore.outputs.apk_name }}
+          name: ${{ steps.version.outputs.apk_name }}
+          path: apps/android/artifacts/${{ steps.version.outputs.apk_name }}
           if-no-files-found: error
 
       - name: Write SHA-256 checksums
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           cd artifacts
-          sha256sum "${{ steps.keystore.outputs.apk_name }}" > SHA256SUMS-android.txt
-          cat SHA256SUMS-android.txt
+          sha256sum "${{ steps.version.outputs.apk_name }}" > "SHA256SUMS-android.txt"
+          cat "SHA256SUMS-android.txt"
 
       - name: Attach signed APK to the GitHub release
         # Only an APK signed with the official keystore is release-worthy.
-        # Without the secrets this step is skipped, preserving the manually
-        # published release assets.
         if: startsWith(github.ref, 'refs/tags/v') && steps.keystore.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            apps/android/artifacts/${{ steps.keystore.outputs.apk_name }}
+            apps/android/artifacts/${{ steps.version.outputs.apk_name }}
             apps/android/artifacts/SHA256SUMS-android.txt

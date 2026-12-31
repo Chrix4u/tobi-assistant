@@ -38,6 +38,10 @@ public sealed class TobiPage
     public string? LayoutJson { get; init; }
 
     public bool FromOcr { get; init; }
+
+    /// <summary>True when recognition confidence was low on this page
+    /// (TA-001A P0-6; surfaced to the user by the reader).</summary>
+    public bool LowConfidence { get; init; }
 }
 
 public sealed record FlatParagraph(int PageIndex, int ParagraphIndex, string Text);
@@ -107,4 +111,4 @@ public sealed record SearchHit(
     int MatchEnd);
 
 /// <summary>A recognized OCR line positioned in page pixels.</summary>
-public sealed record OcrLine(string Text, float X, float Y, float Width, float Height);
+public sealed record OcrLine(string Text, float X, float Y, float Width, float Height, float? Confidence = null);

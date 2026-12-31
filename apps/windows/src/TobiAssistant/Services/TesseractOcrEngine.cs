@@ -12,6 +12,11 @@ namespace TobiAssistant.Windows.Services;
 public sealed record OcrPageResult(int Width, int Height, string Text, List<OcrLine> Lines)
 {
     public string FullText => Text;
+
+    /// <summary>TA-001A P0-6: any line's confidence (0..1) below the
+    /// threshold flags the page. Tesseract always reports confidences.</summary>
+    public bool LowConfidence => Lines.Any(l =>
+        l.Confidence is { } c && c < TobiAssistant.Core.ImportPolicy.LowConfidenceThreshold);
 }
 
 /// <summary>
@@ -71,10 +76,19 @@ public sealed class TesseractOcrEngine : IDisposable
                     if (!string.IsNullOrWhiteSpace(lineText) &&
                         iterator.TryGetBoundingBox(PageIteratorLevel.TextLine, out var box))
                     {
+                        // Tesseract confidence is 0..100; normalize to 0..1.
+                        float? confidence = null;
+                        try
+                        {
+                            var raw = iterator.GetConfidence(PageIteratorLevel.TextLine);
+                            if (raw >= 0f) confidence = raw / 100f;
+                        }
+                        catch { /* optional data */ }
                         lines.Add(new OcrLine(
                             lineText.Trim(),
                             box.X1, box.Y1,
-                            box.X2 - box.X1, box.Y2 - box.Y1));
+                            box.X2 - box.X1, box.Y2 - box.Y1,
+                            confidence));
                     }
                     if (!iterator.Next(PageIteratorLevel.TextLine)) break;
                 }
@@ -158,6 +172,53 @@ public static class ImageTools
             if (acc >= target) return i;
         }
         return 255;
+    }
+
+    /// <summary>Applies the JPEG EXIF orientation tag (P1-13) so phone
+    /// photos import the right way up.</summary>
+    public static Bitmap ApplyExifOrientation(Bitmap source)
+    {
+        try
+        {
+            var item = source.GetPropertyItem(0x0112);
+            if (item == null || item.Value == null || item.Value.Length < 1) return source;
+            return item.Value[0] switch
+            {
+                2 => RotateFlipNew(source, RotateFlipType.RotateNoneFlipX),
+                3 => RotateFlipNew(source, RotateFlipType.Rotate180FlipNone),
+                4 => RotateFlipNew(source, RotateFlipType.Rotate180FlipX),
+                5 => RotateFlipNew(source, RotateFlipType.Rotate90FlipX),
+                6 => RotateFlipNew(source, RotateFlipType.Rotate90FlipNone),
+                7 => RotateFlipNew(source, RotateFlipType.Rotate270FlipX),
+                8 => RotateFlipNew(source, RotateFlipType.Rotate270FlipNone),
+                _ => source
+            };
+        }
+        catch
+        {
+            return source;
+        }
+    }
+
+    private static Bitmap RotateFlipNew(Bitmap source, RotateFlipType type)
+    {
+        var copy = new Bitmap(source);
+        copy.RotateFlip(type);
+        return copy;
+    }
+
+    /// <summary>Rotates by a multiple of 90 degrees (P1-13 orientation retry).</summary>
+    public static Bitmap RotateImage(Bitmap source, int degrees)
+    {
+        var copy = new Bitmap(source);
+        copy.RotateFlip(degrees switch
+        {
+            90 => RotateFlipType.Rotate90FlipNone,
+            180 => RotateFlipType.Rotate180FlipNone,
+            270 => RotateFlipType.Rotate270FlipNone,
+            _ => RotateFlipType.RotateNoneFlipNone
+        });
+        return copy;
     }
 
     public static string SaveJpeg(Bitmap bitmap, string targetPath, long quality = 85)

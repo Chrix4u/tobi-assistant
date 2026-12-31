@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.data.repository.DocumentRepository
 import com.lightworldtech.tobiassistant.data.repository.ImportException
+import com.lightworldtech.tobiassistant.data.repository.ImportResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,13 +17,14 @@ import kotlinx.coroutines.withContext
 sealed interface ImportState {
     data object Idle : ImportState
     data class Working(val status: String) : ImportState
-    data class Done(val documentId: Long, val title: String) : ImportState
+    data class Done(val documentId: Long, val title: String, val summaryNote: String) : ImportState
     data class Failed(val reason: String) : ImportState
 }
 
 /**
- * Handles the "Open Document" import pipeline: pick files with SAF, import
- * them with progress, then hand the new document id to the reader.
+ * Handles the "Open Document" import pipeline: pick files with SAF (or
+ * receive shared files from other apps), import them with spoken progress,
+ * then hand the new document id to the reader.
  */
 class HomeViewModel(private val app: TobiApplication) : ViewModel() {
 
@@ -39,21 +41,22 @@ class HomeViewModel(private val app: TobiApplication) : ViewModel() {
         val images = uris.filterNot { it in pdfs }
 
         viewModelScope.launch {
-            var lastDocId = -1L
+            var last: ImportResult? = null
             try {
                 for (pdf in pdfs) {
-                    lastDocId = withContext(Dispatchers.IO) {
+                    last = withContext(Dispatchers.IO) {
                         app.documents.importPdf(pdf, listener())
                     }
                 }
                 if (images.isNotEmpty()) {
-                    lastDocId = withContext(Dispatchers.IO) {
+                    last = withContext(Dispatchers.IO) {
                         app.documents.importImages(images, listener())
                     }
                 }
-                if (lastDocId >= 0) {
-                    val title = app.database.documentDao().getById(lastDocId)?.title.orEmpty()
-                    _importState.value = ImportState.Done(lastDocId, title)
+                if (last != null) {
+                    val result = last
+                    val title = app.database.documentDao().getById(result.documentId)?.title.orEmpty()
+                    _importState.value = ImportState.Done(result.documentId, title, app.importSummaryNote(result.summary))
                 } else {
                     _importState.value = ImportState.Failed(
                         context.getString(com.lightworldtech.tobiassistant.R.string.import_unsupported_type)

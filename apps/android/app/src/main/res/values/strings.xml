@@ -129,4 +129,53 @@
     <!-- Status announcements -->
     <string name="status_navigate_home">Home</string>
     <string name="status_documents">My Documents, %1$d documents</string>
+
+    <!-- TA-001A: import summaries (P0-5, P0-6) -->
+    <string name="summary_unreadable">%1$d page(s) could not be fully read.</string>
+    <string name="summary_empty_pages">%1$d page(s) had no readable text.</string>
+    <string name="summary_low_confidence">%1$d page(s) may contain inaccurate text.</string>
+    <string name="summary_hybrid_pages">%1$d page(s) also contained text in embedded images.</string>
+
+    <!-- TA-001A: password-protected PDFs (P1-12) -->
+    <string name="import_pdf_password">This PDF is password-protected. Password-protected PDFs cannot be opened in this version. Remove the password and try again.</string>
+
+    <!-- TA-001A: speech error handling (P0-7) and offline voices (P1-9) -->
+    <string name="tts_failed">Text-to-speech stopped because of an error. Your position is saved.</string>
+    <string name="page_low_confidence">Heads up: some text on this page may be inaccurate.</string>
+    <string name="no_offline_voice">No offline voice is installed. Speech may not work without internet. Install a text-to-speech voice in your system settings.</string>
+    <string name="offline_voice_substituted">The selected voice needs internet, so an offline voice is being used.</string>
+    <string name="settings_offline_only">Use offline voices only</string>
+    <string name="settings_offline_only_hint">Tobi refuses voices that need an internet connection, so reading never silently goes online</string>
+    <string name="voice_offline">offline</string>
+    <string name="voice_network">needs internet</string>
+    <string name="voice_blocked_offline">blocked while offline-only is on</string>
+
+    <!-- TA-001A: deletion reporting (P1-11) -->
+    <string name="document_delete_partial_failure">Document data deleted, but %1$d file(s) could not be removed. Free up space and delete again, or remove them manually.</string>
+
+    <!-- TA-001A: export fallback reporting (P0-2/P0-4) -->
+    <string name="export_fallback_lines">Export finished, but %1$d line(s) contained characters that could not be embedded and were transcribed.</string>
+
+    <!-- TA-001A: Help and Quick Start (P1-14) -->
+    <string name="home_help">Help and quick start</string>
+    <string name="home_help_hint">Read a short guide to using Tobi Assistant</string>
+    <string name="help_title">Help and quick start</string>
+    <string name="help_section_quickstart">Quick start</string>
+    <string name="help_quickstart_body">Tobi Assistant reads printed and digital documents aloud, entirely on this device. Start with Scan and Read to photograph a page, or Open Document to pick a photo or PDF. Everything you import is kept under My Documents, and Tobi remembers where you stopped reading.</string>
+    <string name="help_section_scan">Scan and Read</string>
+    <string name="help_scan_body">Point the camera at the page and tap Take photo. Each capture is spoken back to you. Capture as many pages as you need, then tap Done, recognize pages. If a photo comes out sideways, Tobi automatically tries the other orientations. Pages that cannot be read are announced, never skipped silently.</string>
+    <string name="help_section_read">Reading aloud</string>
+    <string name="help_read_body">Tap the big Read aloud button to start. While reading, the current sentence is highlighted and the button becomes Pause. Stop ends reading and keeps your position. The speed slider at the bottom changes the reading speed live. If speech hits an error, Tobi tells you and keeps your place — it never skips a sentence silently.</string>
+    <string name="help_section_navigate">Moving around</string>
+    <string name="help_navigate_body">The ‹ and › buttons move one sentence. ‹¶ and ¶› move one paragraph. « and » move one page. Every move announces the new position. Tobi also warns you when a page was recognized with low confidence.</string>
+    <string name="help_section_search">Search and bookmarks</string>
+    <string name="help_search_body">Open the search icon and type a word or phrase. Results are listed with page numbers; tap one to jump straight there. The plus icon bookmarks the current sentence; the list icon shows and deletes bookmarks.</string>
+    <string name="help_section_export">Exporting</string>
+    <string name="help_export_body">From the export icon you can export the plain text or a searchable PDF. The searchable PDF keeps the original page image and adds invisible, selectable text underneath — it opens in any PDF reader, and its text can be found and copied. Ghanaian letters and special characters are preserved. Characters that cannot be embedded are transcribed and reported to you, never dropped silently.</string>
+    <string name="help_section_share">Sharing into Tobi</string>
+    <string name="help_share_body">In WhatsApp, Gmail or your file manager, use Share and choose Tobi Assistant to read a PDF or photo. You can also set Tobi as the Open With app for PDFs. Tobi announces the import progress and opens the document when it is ready.</string>
+    <string name="help_section_privacy">Privacy</string>
+    <string name="help_privacy_body">Tobi Assistant has no internet permission at all: your documents physically cannot leave this phone. Recognition, reading, search and export all happen on the device. In Settings you can permanently delete one document or everything Tobi has stored; if any files fail to delete, Tobi tells you.</string>
+    <string name="help_section_troubleshooting">Troubleshooting</string>
+    <string name="help_troubleshooting_body">If a page recognizes poorly, retake the photo in better light or import a clearer copy. If speech does not start, check that a text-to-speech voice is installed (Settings has a shortcut) and that the voice works offline. Password-protected PDFs are refused with a clear message. For anything else, every error is spoken and shown on screen — nothing fails silently.</string>
 </resources>

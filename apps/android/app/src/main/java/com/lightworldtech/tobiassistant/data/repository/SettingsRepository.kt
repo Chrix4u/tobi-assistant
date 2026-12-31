@@ -15,7 +15,10 @@ data class TobiSettings(
     val speechRate: Float = 1.0f,       // 0.5 .. 3.0
     val pitch: Float = 1.0f,            // 0.5 .. 2.0
     val voiceName: String? = null,      // null = engine default
-    val speakStatusMessages: Boolean = true
+    val speakStatusMessages: Boolean = true,
+    /** Offline-capable voices only (TA-001A P1-9, default ON for private
+     * document mode: speech must never silently require the network). */
+    val offlineVoicesOnly: Boolean = true
 )
 
 class SettingsRepository(context: Context) {
@@ -38,7 +41,8 @@ class SettingsRepository(context: Context) {
             speechRate = prefs.getFloat(KEY_RATE, 1.0f).coerceIn(0.5f, 3.0f),
             pitch = prefs.getFloat(KEY_PITCH, 1.0f).coerceIn(0.5f, 2.0f),
             voiceName = prefs.getString(KEY_VOICE, null),
-            speakStatusMessages = prefs.getBoolean(KEY_SPEAK_STATUS, true)
+            speakStatusMessages = prefs.getBoolean(KEY_SPEAK_STATUS, true),
+            offlineVoicesOnly = prefs.getBoolean(KEY_OFFLINE_VOICES, true)
         )
     }
 
@@ -51,6 +55,7 @@ class SettingsRepository(context: Context) {
             .putFloat(KEY_PITCH, next.pitch)
             .putString(KEY_VOICE, next.voiceName)
             .putBoolean(KEY_SPEAK_STATUS, next.speakStatusMessages)
+            .putBoolean(KEY_OFFLINE_VOICES, next.offlineVoicesOnly)
             .apply()
         _settings.value = next
     }
@@ -62,5 +67,6 @@ class SettingsRepository(context: Context) {
         const val KEY_PITCH = "pitch"
         const val KEY_VOICE = "voice"
         const val KEY_SPEAK_STATUS = "speak_status"
+        const val KEY_OFFLINE_VOICES = "offline_voices_only"
     }
 }

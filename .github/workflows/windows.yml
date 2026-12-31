@@ -47,6 +47,18 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
+      # TA-001A P2-18: version and artifact names derive from the csproj
+      # <Version> — never hard-coded.
+      - name: Derive version
+        id: version
+        shell: powershell
+        run: |
+          $version = (Select-Xml -Path apps/windows/src/TobiAssistant/TobiAssistant.csproj `
+            -XPath "//Project/PropertyGroup/Version").Node.InnerText.Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup=Tobi-Assistant-$version-Setup.exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "portable=Tobi-Assistant-$version-Portable-win-x64.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Build installer, portable zip and checksums
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File apps/windows/installer/build-installer.ps1
@@ -56,18 +68,15 @@ jobs:
         with:
           name: Tobi-Assistant-Windows
           path: |
-            download/Tobi-Assistant-0.1.0-Setup.exe
-            download/Tobi-Assistant-0.1.0-Portable-win-x64.zip
+            download/${{ steps.version.outputs.setup }}
+            download/${{ steps.version.outputs.portable }}
             download/SHA256SUMS-windows.txt
           if-no-files-found: error
 
       - name: Attach installer to the GitHub release
-        # Attaches the CI-built Setup.exe and its checksum to the release for
-        # this tag. The portable zip on the release was published with the
-        # release itself; this step never replaces it (names differ).
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            download/Tobi-Assistant-0.1.0-Setup.exe
+            download/${{ steps.version.outputs.setup }}
             download/SHA256SUMS-windows.txt

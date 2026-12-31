@@ -40,6 +40,7 @@ import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.data.db.DocumentEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -135,9 +136,19 @@ fun DocumentsScreen(app: TobiApplication, onOpen: (Long) -> Unit, onBack: () -> 
             text = { Text(stringResource(R.string.document_delete_confirm, doc.title)) },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch(Dispatchers.IO) { app.documents.deleteDocument(doc.id) }
+                    scope.launch {
+                        // DeleteReport: any files that could not be removed
+                        // are announced, never silent (TA-001A P1-11).
+                        val report = withContext(Dispatchers.IO) { app.documents.deleteDocument(doc.id) }
+                        statusMessage = if (report.filesFailedToDelete > 0) {
+                            (app as android.content.Context).getString(
+                                R.string.document_delete_partial_failure, report.filesFailedToDelete
+                            )
+                        } else {
+                            (app as android.content.Context).getString(R.string.document_delete_done)
+                        }
+                    }
                     pendingDelete = null
-                    statusMessage = (app as android.content.Context).getString(R.string.document_delete_done)
                 }) {
                     Text(stringResource(R.string.document_delete_confirm_yes))
                 }

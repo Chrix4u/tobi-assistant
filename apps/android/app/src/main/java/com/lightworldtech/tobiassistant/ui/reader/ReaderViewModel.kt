@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.data.db.BookmarkEntity
 import com.lightworldtech.tobiassistant.domain.SearchEngine
@@ -38,6 +39,14 @@ data class ReaderUiState(
  * Drives the reading experience: sentence-level TTS sequencing with
  * highlight, navigation (sentence/paragraph/page), search, bookmarks,
  * position persistence and exports.
+ *
+ * TA-001A:
+ *  - P0-7: engine errors stop playback AT the failed sentence (never
+ *    counted as completed) and are announced.
+ *  - P0-6: pages with low recognition confidence are announced when the
+ *    reader reaches them.
+ *  - P1-9: the effective voice is resolved through the offline-voice policy
+ *    and any fallback is announced.
  */
 class ReaderViewModel(
     private val app: TobiApplication,
@@ -50,11 +59,31 @@ class ReaderViewModel(
     private var sentences: SentenceIndex = SentenceIndex(emptyList())
     private var positionJob: Job? = null
 
+    /** Pages already announced as low-confidence (P0-6). */
+    private val announcedLowConfidencePages = mutableSetOf<Int>()
+
+    /** Offline-voice warning already announced for this document (P1-9). */
+    private var announcedVoiceFallback = false
+
     val bookmarks: StateFlow<List<BookmarkEntity>> =
         app.documents.observeBookmarks(documentId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
+        // P0-7: a FAILED utterance is not a completed sentence — stop and
+        // announce instead of advancing.
+        app.speaker.onUtteranceFailed = { utteranceId ->
+            val failed = com.lightworldtech.tobiassistant.speech.TobiSpeaker.parseSentenceId(utteranceId)
+            if (failed != null && failed == _state.value.sentenceIndex) {
+                app.speaker.stop()
+                _state.value = _state.value.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    statusMessage = (app as Context).getString(R.string.tts_failed)
+                )
+                persistPosition()
+            }
+        }
         // Wire TTS completion -> advance to the next sentence.
         app.speaker.onUtteranceDone = { utteranceId ->
             val spoken = com.lightworldtech.tobiassistant.speech.TobiSpeaker.parseSentenceId(utteranceId)
@@ -65,21 +94,64 @@ class ReaderViewModel(
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { app.documents.loadDocument(documentId) }
             if (loaded == null) {
-                _state.value = _state.value.copy(statusMessage = (app as Context).getString(com.lightworldtech.tobiassistant.R.string.error_generic))
+                _state.value = _state.value.copy(statusMessage = (app as Context).getString(R.string.error_generic))
                 return@launch
             }
             sentences = TextSegmenter.buildSentenceIndex(loaded)
             val saved = app.database.documentDao().getById(documentId)?.readingPosition ?: -1
             val start = if (saved in 0 until sentences.size) saved else 0
-            _state.value = ReaderUiState(document = loaded, sentenceIndex = start)
+            // Carry the import summary note (unreadable/empty/low-confidence
+            // pages) into the reader's status so it is announced (P0-5/P0-6).
+            val importNote = app.pendingImportNote
+            app.pendingImportNote = null
+            _state.value = ReaderUiState(document = loaded, sentenceIndex = start, statusMessage = importNote ?: "")
             withContext(Dispatchers.IO) { app.documents.markOpened(documentId) }
             applySpeechSettings()
+            if (importNote != null) {
+                // The note must not linger on screen once announced.
+                viewModelScope.launch {
+                    delay(1500)
+                    if (_state.value.statusMessage == importNote) _state.value = _state.value.copy(statusMessage = "")
+                }
+            }
         }
     }
 
+    /**
+     * Resolves the effective voice with the offline policy (P1-9) and
+     * announces when the selected voice was replaced or when no offline
+     * voice exists at all.
+     */
     private fun applySpeechSettings() {
         val s = app.settings.settings.value
-        app.speaker.applySettings(s.speechRate, s.pitch, s.voiceName)
+        val (effectiveVoice, fellBack) = app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly)
+        app.speaker.applySettings(s.speechRate, s.pitch, effectiveVoice)
+        if (!announcedVoiceFallback) {
+            announcedVoiceFallback = true
+            val message = when {
+                app.speaker.hasNoOfflineVoice() ->
+                    (app as Context).getString(R.string.no_offline_voice)
+                fellBack ->
+                    (app as Context).getString(R.string.offline_voice_substituted)
+                else -> null
+            }
+            if (message != null) {
+                _state.value = _state.value.copy(statusMessage = message)
+            }
+        }
+    }
+
+    /** P0-6: announce low-confidence pages once as the reader reaches them. */
+    fun announceLowConfidenceIfNeeded() {
+        val doc = _state.value.document ?: return
+        val sentence = sentences.at(_state.value.sentenceIndex) ?: return
+        val page = doc.pages.getOrNull(sentence.pageIndex) ?: return
+        if (page.lowConfidence && sentence.pageIndex !in announcedLowConfidencePages) {
+            announcedLowConfidencePages.add(sentence.pageIndex)
+            _state.value = _state.value.copy(
+                statusMessage = (app as Context).getString(R.string.page_low_confidence)
+            )
+        }
     }
 
     // ------------------------------------------------------------ transport
@@ -188,7 +260,7 @@ class ReaderViewModel(
                 )
             }
             _state.value = _state.value.copy(
-                statusMessage = (app as Context).getString(com.lightworldtech.tobiassistant.R.string.bookmark_added)
+                statusMessage = (app as Context).getString(R.string.bookmark_added)
             )
         }
     }
@@ -212,7 +284,7 @@ class ReaderViewModel(
                     false
                 }
             }
-            _state.value = _state.value.copy(statusMessage = statusForExport(ok))
+            _state.value = _state.value.copy(statusMessage = statusForExport(ok, 0))
             onDone(ok)
         }
     }
@@ -220,20 +292,20 @@ class ReaderViewModel(
     /** Searchable-PDF export into a SAF-created document. */
     fun exportPdf(target: Uri, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
+            var fallbackLines = 0
             val ok = withContext(Dispatchers.IO) {
                 try {
                     val tmp = File((app as Context).cacheDir, "export-tmp.pdf")
-                    val built = app.exports.buildSearchablePdf(documentId, tmp)
-                    if (built) {
-                        (app as Context).contentResolver.openOutputStream(target)?.use { out ->
-                            tmp.inputStream().use { it.copyTo(out) }
-                        } != null
-                    } else false
+                    val result = app.exports.buildSearchablePdf(documentId, tmp)
+                    fallbackLines = result.fallbackLines
+                    (app as Context).contentResolver.openOutputStream(target)?.use { out ->
+                        tmp.inputStream().use { it.copyTo(out) }
+                    } != null
                 } catch (_: Exception) {
                     false
                 }
             }
-            _state.value = _state.value.copy(statusMessage = statusForExport(ok))
+            _state.value = _state.value.copy(statusMessage = statusForExport(ok, fallbackLines))
             onDone(ok)
         }
     }
@@ -245,12 +317,16 @@ class ReaderViewModel(
             val name = doc.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim()
                 .ifEmpty { "document" }.replace(' ', '_').take(60)
             val tmp = com.lightworldtech.tobiassistant.data.repository.ExportService.exportCacheFile(
-                app as Context, "$name-Tobi.pdf"
+                app.documents, documentId, "$name-Tobi.pdf"
             )
             // Synchronous build on the calling thread is acceptable for share:
             // the button handler already runs off the main thread via LaunchedEffect.
-            val ok = kotlinx.coroutines.runBlocking { app.exports.buildSearchablePdf(documentId, tmp) }
-            if (!ok) return null
+            val result = kotlinx.coroutines.runBlocking { app.exports.buildSearchablePdf(documentId, tmp) }
+            if (result.fallbackLines > 0) {
+                _state.value = _state.value.copy(
+                    statusMessage = (app as Context).getString(R.string.export_fallback_lines, result.fallbackLines)
+                )
+            }
             val uri = FileProvider.getUriForFile(
                 app, "${app.packageName}.fileprovider", tmp
             )
@@ -265,9 +341,12 @@ class ReaderViewModel(
         }
     }
 
-    private fun statusForExport(ok: Boolean): String = with(app as Context) {
-        if (ok) getString(com.lightworldtech.tobiassistant.R.string.export_done)
-        else getString(com.lightworldtech.tobiassistant.R.string.export_failed, getString(com.lightworldtech.tobiassistant.R.string.error_generic))
+    private fun statusForExport(ok: Boolean, fallbackLines: Int): String = with(app as Context) {
+        when {
+            !ok -> getString(R.string.export_failed, getString(R.string.error_generic))
+            fallbackLines > 0 -> getString(R.string.export_fallback_lines, fallbackLines)
+            else -> getString(R.string.export_done)
+        }
     }
 
     fun clearStatus() {
@@ -293,6 +372,7 @@ class ReaderViewModel(
 
     override fun onCleared() {
         app.speaker.onUtteranceDone = null
+        app.speaker.onUtteranceFailed = null
         app.speaker.stop()
         val index = _state.value.sentenceIndex
         // Fire-and-forget save: kotlinx runBlocking in onCleared is safe here.

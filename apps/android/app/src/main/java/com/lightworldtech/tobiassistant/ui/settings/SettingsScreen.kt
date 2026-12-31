@@ -45,6 +45,7 @@ import com.lightworldtech.tobiassistant.ui.components.BigTextButton
 import com.lightworldtech.tobiassistant.ui.components.SettingsSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Accessible settings: theme, text size, speech rate/pitch/voice, status
@@ -59,6 +60,14 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    var statusMessage by remember { mutableStateOf("") }
+
+    fun applySpeechViaPolicy() {
+        val s = app.settings.settings.value
+        val (effective, _) = app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly)
+        app.speaker.applySettings(s.speechRate, s.pitch, effective)
+    }
 
     Scaffold(
         topBar = {
@@ -120,7 +129,7 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                     value = settings.speechRate,
                     onValueChange = { rate ->
                         app.settings.update { it.copy(speechRate = rate) }
-                        app.speaker.applySettings(rate, settings.pitch, settings.voiceName)
+                        applySpeechViaPolicy()
                     },
                     valueRange = 0.5f..3f,
                     modifier = Modifier.semantics { contentDescription = rateLabel }
@@ -139,20 +148,35 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                     value = settings.pitch,
                     onValueChange = { pitch ->
                         app.settings.update { it.copy(pitch = pitch) }
-                        app.speaker.applySettings(settings.speechRate, pitch, settings.voiceName)
+                        applySpeechViaPolicy()
                     },
                     valueRange = 0.5f..2f,
                     modifier = Modifier.semantics { contentDescription = pitchLabel }
                 )
 
+                // Offline voice policy (TA-001A P1-9): private document mode
+                // refuses network-dependent voices by default and says so.
                 val voices = remember { app.speaker.availableVoices() }
                 if (voices.isNotEmpty()) {
                     val voiceLabel = stringResource(R.string.settings_voice)
                     Text(voiceLabel, style = MaterialTheme.typography.bodyLarge)
+
+                    val visibleVoices = voices
+                    val noOfflineAvailable = settings.offlineVoicesOnly &&
+                        voices.isNotEmpty() && voices.none { it.offline }
+                    if (noOfflineAvailable) {
+                        Text(
+                            stringResource(R.string.no_offline_voice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = {
                             app.settings.update { it.copy(voiceName = null) }
-                            app.speaker.applySettings(settings.speechRate, settings.pitch, null)
+                            val (effective, _) = app.speaker.resolveVoice(null, settings.offlineVoicesOnly)
+                            app.speaker.applySettings(settings.speechRate, settings.pitch, effective)
                         }) {
                             Text(
                                 stringResource(R.string.settings_voice_system_default) +
@@ -160,17 +184,50 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
-                        voices.take(12).forEach { voice ->
-                            TextButton(onClick = {
-                                app.settings.update { it.copy(voiceName = voice) }
-                                app.speaker.applySettings(settings.speechRate, settings.pitch, voice)
-                            }) {
-                                Text(
-                                    voice + if (settings.voiceName == voice) " ✓" else "",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
+                        visibleVoices.take(12).forEach { voice ->
+                            val blocked = settings.offlineVoicesOnly && !voice.offline
+                            TextButton(
+                                enabled = !blocked,
+                                onClick = {
+                                    app.settings.update { it.copy(voiceName = voice.name) }
+                                    val (effective, _) = app.speaker.resolveVoice(voice.name, settings.offlineVoicesOnly)
+                                    app.speaker.applySettings(settings.speechRate, settings.pitch, effective)
+                                }
+                            ) {
+                                val label = buildString {
+                                    append(voice.displayName)
+                                    append(" (")
+                                    append(stringResource(if (voice.offline) R.string.voice_offline else R.string.voice_network))
+                                    append(")")
+                                    if (settings.voiceName == voice.name) append(" ✓")
+                                    if (blocked) append(" — ").append(stringResource(R.string.voice_blocked_offline))
+                                }
+                                Text(label, style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                    }
+
+                    val offlineLabel = stringResource(R.string.settings_offline_only)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_offline_only), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                stringResource(R.string.settings_offline_only_hint),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.offlineVoicesOnly,
+                            onCheckedChange = { checked ->
+                                app.settings.update { it.copy(offlineVoicesOnly = checked) }
+                                applySpeechViaPolicy()
+                            }
+                        )
                     }
                 }
 
@@ -230,6 +287,14 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+
+            if (statusMessage.isNotEmpty()) {
+                com.lightworldtech.tobiassistant.ui.components.StatusAnnouncer(
+                    message = statusMessage,
+                    settings = settings,
+                    speaker = app.speaker
+                )
+            }
         }
     }
 
@@ -240,8 +305,16 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
             text = { Text(stringResource(R.string.settings_delete_all_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch(Dispatchers.IO) { app.documents.deleteAllData() }
-                    confirmDeleteAll = false
+                    scope.launch {
+                        // Deletion failures are announced, never silent (P1-11).
+                        val report = withContext(Dispatchers.IO) { app.documents.deleteAllData() }
+                        confirmDeleteAll = false
+                        statusMessage = if (report.filesFailedToDelete > 0) {
+                            context.getString(R.string.document_delete_partial_failure, report.filesFailedToDelete)
+                        } else {
+                            context.getString(R.string.settings_delete_all_done)
+                        }
+                    }
                 }) { Text(stringResource(R.string.document_delete_confirm_yes)) }
             },
             dismissButton = {

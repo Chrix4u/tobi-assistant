@@ -103,6 +103,7 @@ public partial class ReaderView : UserControl
 
         var saved = _services.Library.GetDocument(_documentId)?.ReadingPosition ?? -1;
         _currentSentence = saved >= 0 && saved < _sentenceTexts.Count ? saved : 0;
+        AnnounceLowConfidenceIfNeeded();
         SetHighlight(_currentSentence, scrollTo: true, announce: false);
         UpdatePositionText();
 
@@ -165,6 +166,7 @@ public partial class ReaderView : UserControl
         _currentSentence = bounded;
         SetHighlight(bounded, scrollTo: true, announce: true);
         UpdatePositionText();
+        AnnounceLowConfidenceIfNeeded();
         _services.Library.SaveReadingPosition(_documentId, bounded);
         if (wasReading) PlayPause_Click(this, new RoutedEventArgs()); // restart at new spot
     }
@@ -185,6 +187,22 @@ public partial class ReaderView : UserControl
     {
         var current = _index.At(_currentSentence);
         if (current is { PageIndex: > 0 }) Skip(_index.FirstOfPage(current.PageIndex - 1));
+    }
+
+    /// <summary>TA-001A P0-6: warn once per low-confidence page.</summary>
+    private readonly HashSet<int> _announcedLowConfidencePages = new();
+
+    private void AnnounceLowConfidenceIfNeeded()
+    {
+        var sentence = _index.At(_currentSentence);
+        if (sentence == null) return;
+        var page = _document.Pages.FirstOrDefault(p => p.PageIndex == sentence.PageIndex);
+        if (page is { LowConfidence: true } && _announcedLowConfidencePages.Add(sentence.PageIndex))
+        {
+            _window.SetStatus(
+                $"Heads up: some text on page {sentence.PageIndex + 1} may be inaccurate.",
+                speak: false);
+        }
     }
 
     // ------------------------------------------------------------- highlight
@@ -339,8 +357,11 @@ public partial class ReaderView : UserControl
         _window.SetStatus("Building searchable PDF…");
         try
         {
-            _services.Export.ExportSearchablePdf(_documentId, dialog.FileName);
-            _window.SetStatus("Searchable PDF export complete. The text is selectable and searchable.");
+            var result = Task.Run(() => _services.Export.BuildSearchablePdf(_documentId)).GetAwaiter().GetResult();
+            File.Copy(result.FilePath, dialog.FileName, overwrite: true);
+            _window.SetStatus(result.UnrepresentableCharacters > 0
+                ? $"Searchable PDF exported, but {result.UnrepresentableCharacters} character(s) could not be embedded and were transcribed."
+                : "Searchable PDF export complete. The text is selectable and searchable.");
         }
         catch (Exception ex)
         {
@@ -353,9 +374,11 @@ public partial class ReaderView : UserControl
         try
         {
             _window.SetStatus("Building searchable PDF…");
-            var path = Task.Run(() => _services.Export.BuildSearchablePdf(_documentId)).GetAwaiter().GetResult();
-            ExportService.RevealInExplorer(path);
-            _window.SetStatus("Export complete. The file is now shown in Explorer.");
+            var result = Task.Run(() => _services.Export.BuildSearchablePdf(_documentId)).GetAwaiter().GetResult();
+            ExportService.RevealInExplorer(result.FilePath);
+            _window.SetStatus(result.UnrepresentableCharacters > 0
+                ? $"Export complete, but {result.UnrepresentableCharacters} character(s) could not be embedded and were transcribed. The file is now shown in Explorer."
+                : "Export complete. The file is now shown in Explorer.");
         }
         catch (Exception ex)
         {

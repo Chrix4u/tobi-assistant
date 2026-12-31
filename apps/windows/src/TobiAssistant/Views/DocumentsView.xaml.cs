@@ -63,8 +63,12 @@ public partial class DocumentsView : UserControl
             MessageBoxImage.Warning,
             MessageBoxResult.No);
         if (confirmed != MessageBoxResult.Yes) return;
-        _services.Library.DeleteDocument(id);
-        _window.SetStatus("Document deleted.");
+        // DeleteReport: any files that could not be removed are announced (P1-11).
+        var report = _services.Library.DeleteDocument(id);
+        _window.SetStatus(report.FilesFailedToDelete > 0
+            ? $"Document data deleted, but {report.FilesFailedToDelete} file(s) could not be removed. " +
+              "Free up space and delete again, or remove them manually."
+            : "Document deleted.");
         Reload();
     }
 
@@ -74,9 +78,12 @@ public partial class DocumentsView : UserControl
         try
         {
             _window.SetStatus("Building searchable PDF…");
-            var path = Task.Run(() => _services.Export.BuildSearchablePdf(id)).GetAwaiter().GetResult();
-            ExportService.RevealInExplorer(path);
-            _window.SetStatus("Export complete. The file is now shown in Explorer.");
+            var result = Task.Run(() => _services.Export.BuildSearchablePdf(id)).GetAwaiter().GetResult();
+            ExportService.RevealInExplorer(result.FilePath);
+            _window.SetStatus(result.UnrepresentableCharacters > 0
+                ? $"Export complete, but {result.UnrepresentableCharacters} character(s) could not be " +
+                  "embedded and were transcribed. The file is now shown in Explorer."
+                : "Export complete. The file is now shown in Explorer.");
         }
         catch (Exception ex)
         {

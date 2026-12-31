@@ -35,11 +35,18 @@ data class OcrPageResult(
     val width: Int,
     val height: Int,
     val blocks: List<OcrBlock>,
-    val lowConfidence: Boolean = false
+    /** Number of lines for which the engine reported a valid confidence. */
+    val validConfidenceLines: Int = 0,
+    /** Lines whose reported confidence is below the low-confidence threshold. */
+    val lowConfidenceLines: Int = 0
 ) {
     val fullText: String
         get() = blocks.joinToString("\n\n") { it.text.trim() }
 
     val allLines: List<OcrLine>
         get() = blocks.flatMap { it.lines }
+
+    /** Page-level low-confidence flag (only meaningful with valid data). */
+    val lowConfidence: Boolean
+        get() = validConfidenceLines > 0 && lowConfidenceLines > 0
 }

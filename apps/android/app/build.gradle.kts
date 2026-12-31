@@ -15,8 +15,8 @@ android {
         applicationId = "com.lightworldtech.tobiassistant"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -73,6 +73,16 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+
+    // TA-001A P2-15: lint runs in CI with accessibility checks enforced.
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        // Accessibility issues (missing content descriptions, touch-target
+        // size, focusability) fail the release build.
+        fatal += listOf("ContentDescription", "ClickableViewAccessibility", "LabelFor")
+        warningsAsErrors = false
     }
 }
 

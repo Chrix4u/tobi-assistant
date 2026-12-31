@@ -43,7 +43,11 @@ fun HomeScreen(
     onOpenDocument: (Long) -> Unit,
     onScanAndRead: () -> Unit,
     onMyDocuments: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onHelp: () -> Unit,
+    shareIntakeState: com.lightworldtech.tobiassistant.ShareIntake.State =
+        com.lightworldtech.tobiassistant.ShareIntake.State.Idle,
+    onShareIntakeConsumed: () -> Unit = {}
 ) {
     val vm: HomeViewModel = viewModel(factory = TobiVmFactory(app))
     val importState by vm.importState.collectAsStateWithLifecycle()
@@ -55,22 +59,42 @@ fun HomeScreen(
         if (uris.isNotEmpty()) vm.importUris(uris)
     }
 
-    // React to finished imports by opening the reader.
+    // React to finished imports by opening the reader; the per-page issue
+    // summary (unreadable/empty/low-confidence pages) is announced there.
     LaunchedEffect(importState) {
         val state = importState
         if (state is ImportState.Done) {
+            app.pendingImportNote = state.summaryNote.ifEmpty { null }
             vm.consumeResult()
             onOpenDocument(state.documentId)
         }
     }
 
-    val statusText = when (val state = importState) {
+    // Incoming share / Open-With imports (TA-001A P1-8): same flow, fed by
+    // WhatsApp, Gmail, file managers and ACTION_VIEW.
+    LaunchedEffect(shareIntakeState) {
+        val state = shareIntakeState
+        if (state is com.lightworldtech.tobiassistant.ShareIntake.State.Done) {
+            onShareIntakeConsumed()
+            onOpenDocument(state.documentId)
+        }
+    }
+
+    val localStatus = when (val state = importState) {
         is ImportState.Idle -> ""
         is ImportState.Working -> state.status
         is ImportState.Done -> ""
         is ImportState.Failed -> (app as android.content.Context)
             .getString(R.string.import_failed, state.reason)
     }
+    val shareStatus = when (val state = shareIntakeState) {
+        is com.lightworldtech.tobiassistant.ShareIntake.State.Idle -> ""
+        is com.lightworldtech.tobiassistant.ShareIntake.State.Working -> state.status
+        is com.lightworldtech.tobiassistant.ShareIntake.State.Done -> ""
+        is com.lightworldtech.tobiassistant.ShareIntake.State.Failed ->
+            (app as android.content.Context).getString(R.string.import_failed, state.reason)
+    }
+    val statusText = if (localStatus.isNotEmpty()) localStatus else shareStatus
 
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -123,6 +147,11 @@ fun HomeScreen(
                 text = stringResource(R.string.home_settings),
                 description = stringResource(R.string.home_settings_hint),
                 onClick = onSettings
+            )
+            BigButton(
+                text = stringResource(R.string.home_help),
+                description = stringResource(R.string.home_help_hint),
+                onClick = onHelp
             )
 
             if (statusText.isNotEmpty()) {

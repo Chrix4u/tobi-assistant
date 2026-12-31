@@ -13,6 +13,9 @@ public sealed class AppServices : IDisposable
     public ExportService Export { get; }
     public SpeakerService Speaker { get; } = new();
 
+    /// <summary>Storage migration message (TA-001A P1-10), announced at startup.</summary>
+    public string? StorageMigrationMessage => StoragePaths.MigrationMessage;
+
     public AppServices()
     {
         StoragePaths.EnsureRoot();

@@ -44,7 +44,13 @@ internet permission**. ML Kit's bundled recognizer runs entirely on-device.
 | PdfPig | 0.1.16 | Apache-2.0 | PDF text extraction + test verification |
 
 The searchable-PDF *writer* is developed in-house
-(`SearchablePdfBuilder.cs`, ~300 lines, no third-party PDF library).
+(`SearchablePdfBuilder.cs` + `TrueTypeFont.cs`, no third-party PDF writer).
+
+## Bundled font (both platforms)
+
+| Component | Licence | Role |
+| --- | --- | --- |
+| DejaVu Sans (`core/fonts/DejaVuSans.ttf`, 760 KB) | Bitstream Vera licence — free redistribution with the notice; licence text shipped as `DejaVu-LICENSE.txt` | Embedded Unicode font for searchable-PDF export (Ɛ, Ɔ, ¢, typographic quotes) |
 
 ## Test/dev tooling
 

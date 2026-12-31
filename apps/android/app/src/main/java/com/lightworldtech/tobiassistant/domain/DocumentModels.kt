@@ -34,7 +34,9 @@ data class TobiPage(
     /** OCR layout (line boxes) as JSON, when the page came from OCR. */
     val layoutJson: String? = null,
     /** True when the page text came from an OCR engine rather than native PDF text. */
-    val fromOcr: Boolean = false
+    val fromOcr: Boolean = false,
+    /** True when recognition confidence was low on this page (TA-001A P0-6). */
+    val lowConfidence: Boolean = false
 )
 
 data class FlatParagraph(

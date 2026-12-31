@@ -100,8 +100,12 @@ public partial class SettingsView : UserControl
             MessageBoxImage.Warning,
             MessageBoxResult.No);
         if (confirmed != MessageBoxResult.Yes) return;
-        _services.Library.DeleteAllData();
-        _window.SetStatus("All data deleted.");
+        // DeleteReport: any files that could not be removed are announced (P1-11).
+        var report = _services.Library.DeleteAllData();
+        _window.SetStatus(report.FilesFailedToDelete > 0
+            ? $"All library data deleted, but {report.FilesFailedToDelete} file(s) could not be removed. " +
+              "Free up space and try again, or remove them manually."
+            : "All data deleted.");
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => _window.ShowHome();

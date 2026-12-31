@@ -24,6 +24,7 @@ public sealed class LibraryRepository
         StoragePaths.EnsureRoot();
         _connectionString = new SqliteConnectionStringBuilder { DataSource = StoragePaths.DatabaseFile }.ToString();
         Initialize();
+        MigrateSchema();
     }
 
     private SqliteConnection Open()
@@ -56,7 +57,8 @@ public sealed class LibraryRepository
                 imageWidth INTEGER NOT NULL DEFAULT 0,
                 imageHeight INTEGER NOT NULL DEFAULT 0,
                 layoutJson TEXT,
-                fromOcr INTEGER NOT NULL DEFAULT 0
+                fromOcr INTEGER NOT NULL DEFAULT 0,
+                lowConfidence INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS bookmarks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +76,32 @@ public sealed class LibraryRepository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// v1 -> v2 (TA-001A P0-6): existing databases gain the lowConfidence
+    /// flag. Documents, bookmarks and reading positions are preserved.
+    /// </summary>
+    private void MigrateSchema()
+    {
+        using var connection = Open();
+        using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA table_info(pages)";
+        var hasLowConfidence = false;
+        using (var reader = check.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "lowConfidence", StringComparison.OrdinalIgnoreCase))
+                    hasLowConfidence = true;
+            }
+        }
+        if (!hasLowConfidence)
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE pages ADD COLUMN lowConfidence INTEGER NOT NULL DEFAULT 0";
+            alter.ExecuteNonQuery();
+        }
+    }
+
     public long InsertDocument(string title, string sourceType, int pageCount)
     {
         using var connection = Open();
@@ -89,13 +117,13 @@ public sealed class LibraryRepository
         return (long)(command.ExecuteScalar() ?? 0L);
     }
 
-    public void InsertPage(long documentId, int pageIndex, string text, string? imagePath, int imageWidth, int imageHeight, string? layoutJson, bool fromOcr)
+    public void InsertPage(long documentId, int pageIndex, string text, string? imagePath, int imageWidth, int imageHeight, string? layoutJson, bool fromOcr, bool lowConfidence = false)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText =
-            "INSERT INTO pages (documentId, pageIndex, text, imagePath, imageWidth, imageHeight, layoutJson, fromOcr) " +
-            "VALUES ($d, $i, $t, $ip, $iw, $ih, $lj, $o)";
+            "INSERT INTO pages (documentId, pageIndex, text, imagePath, imageWidth, imageHeight, layoutJson, fromOcr, lowConfidence) " +
+            "VALUES ($d, $i, $t, $ip, $iw, $ih, $lj, $o, $lc)";
         command.Parameters.AddWithValue("$d", documentId);
         command.Parameters.AddWithValue("$i", pageIndex);
         command.Parameters.AddWithValue("$t", text);
@@ -104,6 +132,7 @@ public sealed class LibraryRepository
         command.Parameters.AddWithValue("$ih", imageHeight);
         command.Parameters.AddWithValue("$lj", (object?)layoutJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$o", fromOcr ? 1 : 0);
+        command.Parameters.AddWithValue("$lc", lowConfidence ? 1 : 0);
         command.ExecuteNonQuery();
     }
 
@@ -174,7 +203,8 @@ public sealed class LibraryRepository
                 ImageWidth = reader.GetInt32(3),
                 ImageHeight = reader.GetInt32(4),
                 LayoutJson = reader.IsDBNull(5) ? null : reader.GetString(5),
-                FromOcr = fromOcr
+                FromOcr = fromOcr,
+                LowConfidence = reader.GetInt32(7) == 1
             });
         }
         return new TobiDocument { Id = id, Title = row.Title, Pages = pages };
@@ -222,30 +252,51 @@ public sealed class LibraryRepository
         command.ExecuteNonQuery();
     }
 
-    public void DeleteDocument(long id)
+    /// <summary>Deletion outcome (TA-001A P1-11): derived files that could
+    /// not be removed are REPORTED, never silent.</summary>
+    public sealed record DeleteReport(int FilesFailedToDelete);
+
+    public DeleteReport DeleteDocument(long id)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM bookmarks WHERE documentId=$id; DELETE FROM pages WHERE documentId=$id; DELETE FROM documents WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         command.ExecuteNonQuery();
+
+        var failed = 0;
         try
         {
             var dir = StoragePaths.DocumentDir(id);
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
-        catch { /* files must never block deletion of the record */ }
+        catch { failed++; }
+        try
+        {
+            var exportDir = StoragePaths.ExportDir(id);
+            if (Directory.Exists(exportDir)) Directory.Delete(exportDir, recursive: true);
+        }
+        catch { failed++; }
+        return new DeleteReport(failed);
     }
 
-    public void DeleteAllData()
+    public DeleteReport DeleteAllData()
     {
+        var failed = 0;
         foreach (var document in ListDocuments())
-            DeleteDocument(document.Id);
+            failed += DeleteDocument(document.Id).FilesFailedToDelete;
         try
         {
             if (Directory.Exists(StoragePaths.DocumentsRoot))
                 Directory.Delete(StoragePaths.DocumentsRoot, recursive: true);
         }
-        catch { }
+        catch { failed++; }
+        try
+        {
+            if (Directory.Exists(StoragePaths.ExportsRoot()))
+                Directory.Delete(StoragePaths.ExportsRoot(), recursive: true);
+        }
+        catch { failed++; }
+        return new DeleteReport(failed);
     }
 }

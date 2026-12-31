@@ -38,20 +38,27 @@ class MlKitOcrEngine(private val context: Context) : OcrEngine {
 
     private fun convert(width: Int, height: Int, text: Text): OcrPageResult {
         val blocks = mutableListOf<OcrBlock>()
-        var lowConfidence = false
+        var validConfidence = 0
+        var lowConfidence = 0
         for (block in text.textBlocks) {
             val lines = block.lines.mapNotNull { line ->
                 val box = line.boundingBox ?: return@mapNotNull null
-                val confidence = try { line.confidence } catch (_: Exception) { null }
-                if (confidence != null && confidence < 0.5f) lowConfidence = true
-                OcrLine(line.text, box, confidence?.takeIf { it >= 0f })
+                val raw = try { line.confidence } catch (_: Exception) { -1f }
+                // ML Kit reports NO_CONFIDENCE (-1) when the model provides
+                // no confidence data; only values >= 0 are meaningful.
+                val confidence = raw.takeIf { it >= 0f }
+                if (confidence != null) {
+                    validConfidence++
+                    if (confidence < com.lightworldtech.tobiassistant.domain.ImportPolicy.LOW_CONFIDENCE_THRESHOLD) lowConfidence++
+                }
+                OcrLine(line.text, box, confidence)
             }
             if (lines.isEmpty()) continue
             val blockText = lines.joinToString("\n") { it.text }
             // TextBlock exposes no confidence in ML Kit v2; lines carry it.
             blocks.add(OcrBlock(blockText, lines, null))
         }
-        return OcrPageResult(width, height, blocks, lowConfidence)
+        return OcrPageResult(width, height, blocks, validConfidence, lowConfidence)
     }
 
     private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitTask(): T =

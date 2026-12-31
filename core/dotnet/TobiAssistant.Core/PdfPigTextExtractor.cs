@@ -29,6 +29,31 @@ public static class PdfPigTextExtractor
     }
 
     /// <summary>
+    /// TA-001A P0-1: true when the page embeds a content image (large
+    /// enough to be a photo, chart or scan — not a logo, bullet or rule).
+    /// Used together with the native text length to classify each page.
+    /// </summary>
+    public static bool HasContentImage(byte[] pdfBytes, int pageIndex)
+    {
+        try
+        {
+            using var document = PdfDocument.Open(pdfBytes);
+            if (pageIndex < 0 || pageIndex >= document.NumberOfPages) return false;
+            var page = document.GetPage(pageIndex + 1); // PdfPig is 1-based
+            foreach (var image in page.GetImages())
+            {
+                if (ImportPolicy.IsContentImage(image.WidthInSamples, image.HeightInSamples))
+                    return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Groups letters into lines (same baseline within tolerance) then into
     /// paragraphs (vertical gap larger than ~1.6 line heights starts a new one).
     /// </summary>

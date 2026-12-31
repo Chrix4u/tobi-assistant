@@ -20,6 +20,12 @@ public partial class MainWindow : Window
         _services = App.Services;
         ApplyTheme();
         ShowHome();
+
+        // TA-001A P1-10: one-time roaming -> local storage migration result.
+        if (_services.StorageMigrationMessage is { } message)
+        {
+            SetStatus(message);
+        }
     }
 
     public void SetStatus(string message, bool speak = true)
@@ -34,6 +40,7 @@ public partial class MainWindow : Window
     public void ShowHome() => Navigate(new HomeView(this, _services));
     public void ShowDocuments() => Navigate(new DocumentsView(this, _services));
     public void ShowSettings() => Navigate(new SettingsView(this, _services));
+    public void ShowHelp() => Navigate(new Views.HelpView(this, _services));
 
     public void ShowReader(long documentId)
     {

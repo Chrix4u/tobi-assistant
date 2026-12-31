@@ -81,6 +81,28 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## New in 0.1.1
+
+- **Share into Tobi (Android):** from WhatsApp, Gmail or your file manager,
+  choose Share → Tobi Assistant for any PDF or photo. You can also set Tobi
+  as the Open With app for PDFs. Tobi announces progress and opens the
+  document when ready.
+- **Confidence warnings:** when a page was recognized with low confidence,
+  Tobi tells you as you reach it. Import completion also summarizes
+  unreadable or empty pages — nothing is skipped silently.
+- **Offline voices (Android):** Settings has "Use offline voices only"
+  (on by default). Tobi refuses voices that need the internet, tells you
+  when it substitutes an offline one, and explains clearly if none exists.
+- **In-app Help:** "Help and quick start" on the Home screen of both apps —
+  a full screen-reader-friendly guide.
+- **Better exports:** searchable PDFs now preserve Ɛ, Ɔ, ¢, quotes and
+  accented letters, never drop characters to fit a line, and keep the whole
+  page image even for landscape documents.
+- **Password-protected PDFs:** Tobi now says clearly that a PDF is
+  password-protected instead of calling it damaged.
+- **Windows storage:** documents moved from roaming to local AppData on
+  first launch; nothing is lost and Tobi announces the move.
+
 ## Answers to common questions
 
 - **Does it need the internet?** No. Recognition, reading, search, export —

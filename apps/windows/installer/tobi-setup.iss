@@ -3,7 +3,11 @@
 ; Requires the publish output in ..\publish\win-x64 (see build-installer.ps1).
 
 #define AppName "Tobi Assistant"
-#define AppVersion "0.1.0"
+#ifndef AppVersion
+; Fallback when compiled directly; build-installer.ps1 passes /DAppVersion
+; derived from the csproj <Version> (TA-001A P2-18).
+#define AppVersion "0.1.1"
+#endif
 #define AppPublisher "Lightworld Technologies Limited"
 #define AppExeName "TobiAssistant.exe"
 

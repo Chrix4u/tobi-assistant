@@ -1,0 +1,55 @@
+<UserControl x:Class="TobiAssistant.Windows.Views.HelpView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Help and quick start" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel MaxWidth="900" HorizontalAlignment="Left" Margin="0,0,20,0">
+                <TextBlock Text="Quick start" FontSize="22" FontWeight="SemiBold" Margin="0,12,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Tobi Assistant reads printed and digital documents aloud, entirely on this computer. Start with Open Document to pick a photo or PDF. Everything you import is kept under My Documents, and Tobi remembers where you stopped reading."/>
+
+                <TextBlock Text="Reading aloud" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Press Read aloud (Alt+R) to start; the same button becomes Pause. Stop (Alt+S) ends reading and keeps your position. The speed slider at the bottom changes the reading speed live. If speech hits an error, Tobi tells you and keeps your place — it never skips a sentence silently."/>
+
+                <TextBlock Text="Moving around" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="‹ and › move one sentence. ‹¶ and ¶› move one paragraph. « and » move one page. Every move announces the new position, and Tobi warns you when a page was recognized with low confidence."/>
+
+                <TextBlock Text="Search and bookmarks" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Press Ctrl+F and type a word or phrase; results are listed with page numbers and Enter jumps to one. Bookmark (Alt+B) marks the current sentence; the bookmark list shows and deletes bookmarks."/>
+
+                <TextBlock Text="Exporting" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Export text or a searchable PDF from the toolbar. The searchable PDF keeps the original page image and adds invisible, selectable text underneath — it opens in any PDF reader. Ghanaian letters and special characters are preserved. Characters that cannot be embedded are transcribed and reported, never dropped silently. Share reveals the exported file in Explorer."/>
+
+                <TextBlock Text="Keyboard shortcuts" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Alt+O open a document. Alt+R read aloud / pause. Alt+S stop. Alt+B bookmark. Ctrl+F search. Alt+Back back. All buttons also work with Tab and the arrow keys, and every control is labelled for Narrator, NVDA and JAWS."/>
+
+                <TextBlock Text="Privacy" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Tobi Assistant makes no network calls at all: your documents never leave this computer. Recognition, reading, search and export all happen locally, and the installed Windows voices work offline. In Settings you can permanently delete one document or everything Tobi has stored; if any files fail to delete, Tobi tells you."/>
+
+                <TextBlock Text="Troubleshooting" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="If a page recognizes poorly, import a clearer copy. If speech does not start, check the installed voices in Settings. Password-protected PDFs are refused with a clear message. For anything else, every error is spoken and shown in the status bar — nothing fails silently."/>
+
+                <TextBlock TextWrapping="Wrap" FontSize="18" Opacity="0.7" Margin="0,20,0,0"
+                           Text="Tobi Assistant 0.1.1 — Lightworld Technologies Limited."/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Button Grid.Row="2" Content="_Back to Home" Click="Back_Click" Margin="0,16,0,0"/>
+    </Grid>
+</UserControl>

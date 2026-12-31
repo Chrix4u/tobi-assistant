@@ -1,10 +1,11 @@
-# Automated test results — Tobi Assistant 0.1.0
+# Automated test results — Tobi Assistant 0.1.1 (TA-001A)
 
 All commands below were executed in the release build environment on
-31 December 2026. Machine: 2-core Linux sandbox (Debian 13), 8 GB RAM.
-Nothing here is simulated; outputs are quoted from the actual runs.
+1 January 2027 (2-core Linux sandbox, Debian 13, 8 GB RAM). Nothing here is
+simulated; outputs are quoted from the actual runs. The TA-001A review
+required regression tests for every corrected defect — they are marked **[P2-17]**.
 
-## 1. .NET Core unit tests — 13/13 PASSED
+## 1. .NET Core unit tests — 44/44 PASSED
 
 Command:
 
@@ -15,127 +16,128 @@ dotnet test core/dotnet/TobiAssistant.Core.Tests/TobiAssistant.Core.Tests.csproj
 Result (SDK 8.0.428):
 
 ```
-Passed!  - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 300 ms
+Passed!  - Failed: 0, Passed: 44, Skipped: 0, Total: 44, Duration: 932 ms
 ```
 
-Coverage highlights (mirrors of the Android logic):
+| Area | Tests | Verify |
+| --- | --- | --- |
+| Segmentation (existing) | 7 | paragraphs, de-hyphenation, legal citations `v.` / `s. 5 (1)`, sentence index |
+| Search (existing) | 2 | case-insensitive, page/paragraph/sentence location |
+| PDF round-trip (existing, updated) | 4 | text pages, overflow pages, extraction pipeline |
+| **[P2-17]** Unicode preservation | 6 inline + 1 | Ɛ/Ɔ/ɛ/ɔ, GH¢, “curly quotes”, naïve café survive export → re-extract; WinAnsi transliteration gone |
+| **[P2-17]** Long words hard-broken, zero loss | 1 | a 300-char word round-trips with all 300 characters counted in the extracted output |
+| **[P2-17]** Invisible OCR lines never truncated | 1 | a 300-char line at a narrow position round-trips with all 300 characters |
+| **[P2-17]** Landscape image pages | 1 | A4 page, image embedded, all words inside the media box (P0-3 crop defect) |
+| **[P2-17]** Failed/empty pages preserved | 1 | an empty page still emits a page (P0-5 numbering) |
+| **[P2-17]** Unrepresentable characters counted, not silent | 1 | emoji → counted in `UnrepresentableCharacters`, rest of text intact |
+| TrueType parser | 3 | cmap/hmtx/head parsing; Ghanaian glyph coverage; missing glyph reported |
+| **[P2-17]** Mixed-content classification | 6 | native/hybrid/scanned/empty; logo-vs-content-image; confidence validity |
+| **[P2-17]** Native/OCR merge without duplicates | 4 | image text appended once; punctuation/case variants detected as duplicates |
+| **[P2-17]** Orientation policy | 3 | retry threshold; best-pass selection; tie-breaking |
+| **[P2-17]** Page-fit geometry | 5 | portrait/landscape centered; extreme aspect ratios inside the page; font-size fitting |
 
-| Test | Verifies |
-| --- | --- |
-| `Paragraphs_split_on_blank_lines_and_joins_hard_wraps` | blank-line paragraph detection + hard-wrap joining |
-| `Trailing_hyphens_are_dehyphenated` | OCR de-hyphenation |
-| `Sentences_split_on_terminal_punctuation` | sentence segmentation |
-| `Legal_abbreviations_do_not_split_sentences` | `Mensah v. Agyei` and `s. 5 (1)` stay in one sentence |
-| `Sentence_index_is_stable_and_ordered` | global index + paragraph/page navigation helpers |
-| `Search_is_case_insensitive_and_locates_page` | search reports page/paragraph/sentence |
-| `Text_pages_export_and_round_trip` | **exported searchable PDF re-opens; text extracts** |
-| `Long_text_overflows_into_extra_pages_instead_of_being_lost` | no text loss on export |
-| `Image_page_carries_selectable_invisible_text` | **image page: invisible Tr-3 text layer extracts AND embedded image present** (directive §8: "exported searchable PDFs contain real selectable text") |
-| `WinAnsi_sanitizer_transliterates_ghanaian_letters` | Ɛ→E, Ɔ→O, curly quotes normalized |
-| `Escaping_handles_parentheses` | PDF literal-string escaping |
-| `Extracts_text_from_a_builder_generated_pdf` | PDF text extraction pipeline |
+## 2. Android JVM unit tests — 28/28 PASSED
 
-## 2. Windows WPF application build — PASSED, 0 warnings
-
-Cross-compiled from Linux (validates directive §4's platform independence):
+Toolchain: Gradle wrapper 8.9 · AGP 8.5.2 · Kotlin 2.0.20 · Temurin JDK 17 ·
+Android SDK platform 34. Command (same invocation CI uses):
 
 ```
-dotnet build apps/windows/src/TobiAssistant/TobiAssistant.csproj -c Release -r win-x64
+./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+```
+
+Result — HTML report counters (failed/ignored/total): `['28', '0', '0']`,
+i.e. **28 passed, 0 failed, 0 ignored** (10 segmentation + 4 search +
+**[P2-17]** 6 classification/merger + **[P2-17]** 4 page-fit math +
+**[P2-17]** 3 orientation + 1 low-confidence policy). The Kotlin policy
+twins run the same cases as the .NET suite, keeping both platforms'
+behaviour identical.
+
+## 3. Android lint — PASSED, 0 errors (P2-15)
+
+`lintRelease` runs with `abortOnError = true` and the accessibility checks
+(ContentDescription, ClickableViewAccessibility, LabelFor) **fatal**:
+
+- 0 errors, 0 fatal findings. (The first run caught 2 errors — both
+  `AppLinkUrlError` false positives on the Open-With VIEW filters — fixed
+  with a documented `tools:ignore` since Tobi opens `content://` files, not
+  http app links.)
+- Remaining warnings are cosmetic/third-party (unused resources, newer
+  dependency versions available, icon shape suggestions, a TrustAll
+  warning inside bundled ML Kit/Play-Services bytecode) and do not gate
+  the build; the full report ships in the workflow artifact
+  `android-test-and-lint-reports`.
+
+## 4. Android release build — PASSED, verified (P2-19/P2-20)
+
+```
+BUILD SUCCESSFUL in 17m 13s
+```
+
+`aapt dump badging` of the shipped APK:
+
+```
+package: name='com.lightworldtech.tobiassistant' versionCode='2' versionName='0.1.1'
+uses-permission: name='android.permission.CAMERA'        <- the only permission
+```
+
+Stable identifier + versionCode 2 → **updates installed 0.1.0 in place**.
+`apksigner verify`:
+
+```
+Signer #1 certificate DN: CN=Tobi Assistant, OU=Mobile,
+  O=Lightworld Technologies Limited, L=Accra, C=GH
+Signer #1 certificate SHA-256 digest:
+  d829c84923f885a92edd05f5885a5797f9a0f34e701630888d4c30c7e734bac4
+```
+
+Same official key as 0.1.0. APK size 57,194,998 bytes.
+
+## 5. Windows build — PASSED, 0 warnings
+
+Cross-compiled from Linux (`EnableWindowsTargeting`), self-contained
+publish includes the bundled Unicode font and Tesseract model:
+
+```
+dotnet build  apps/windows/src/TobiAssistant/TobiAssistant.csproj -c Release -r win-x64
 Build succeeded. 0 Warning(s). 0 Error(s).
 ```
 
-Self-contained publish produced a working win-x64 application folder
-(TobiAssistant.exe + Tesseract x64 natives + bundled English OCR model +
-PDFium), packaged as `Tobi-Assistant-0.1.0-Portable-win-x64.zip`.
+Portable package: `Tobi-Assistant-0.1.1-Portable-win-x64.zip`
+(DejaVuSans.ttf + tessdata/eng verified inside the archive).
 
-**Not executed here** (no Windows host in the sandbox): running the WPF UI,
-System.Speech playback, and Tesseract OCR. These run on any Windows 10/11
-machine and are exercised by the Windows CI smoke build; the full manual
-device pass is listed in ACCESSIBILITY-TESTING-REPORT.md §2.
+## 6. Dependency vulnerability scanning — PASSED (P2-16)
 
-## 3. Android build and JVM unit tests
+- NuGet: `dotnet list package --vulnerable --include-transitive` → no
+  vulnerable packages in either project (the CI job now FAILS the build on
+  any finding, by exit code and report text).
+- Android: `scripts/audit_android_deps.py` resolved the full
+  releaseRuntimeClasspath tree and checked every coordinate against the
+  GitHub Advisory Database — no matched advisories. (Maven-ecosystem
+  advisory coverage is thinner than npm/pip; Dependabot alerting remains
+  the second net and the limitation is documented.)
 
-Toolchain: Gradle 8.9 · AGP 8.5.2 · Kotlin 2.0.20 · JDK 17 (Temurin) ·
-Android SDK platform 34.
-
-Commands:
-
-```
-gradle :app:testReleaseUnitTest   # pure-Kotlin domain logic tests (JVM)
-gradle :app:assembleRelease       # signed release APK
-```
-
-Results are recorded in the SHA-256-signed delivery of this release:
-
-- `:app:testReleaseUnitTest` — **PASSED: 14/14 tests, 0 failures, 0 ignored**
-  (10 TextSegmenter tests + 4 SearchEngine tests; report:
-  `app/build/reports/tests/testReleaseUnitTest/index.html`).
-  A real paragraph-break bug in the Kotlin fold implementation was caught and
-  fixed by these tests before release (mirrors of the same rules in .NET had
-  caught the identical bug earlier the same day).
-- `:app:assembleRelease` — **PASSED: `BUILD SUCCESSFUL in 16m 57s`,
-  58 actionable tasks**; output `app-release.apk`, 56,758,756 bytes,
-  signed and verified:
-
-  ```
-  Signer #1 certificate DN: CN=Tobi Assistant, OU=Mobile,
-    O=Lightworld Technologies Limited, L=Accra, C=GH
-  Signer #1 certificate SHA-256 digest:
-    d829c84923f885a92edd05f5885a5797f9a0f34e701630888d4c30c7e734bac4
-  ```
-
-The JVM tests cover the same segmentation/search rules as .NET (legal
-abbreviations `v.`, `s. 5 (1)`, hyphen joins, paragraph blank lines, sentence
-navigation, case-insensitive search), so the reader behaves identically on
-both platforms.
-
-## 4. Fixture generation and validation — PASSED
+## 7. Fixture regeneration — PASSED
 
 ```
-python3 -I scripts/make_test_images.py    # 12 synthetic images/jpegs
+python3 -I scripts/make_test_images.py
 dotnet run --project tests/fixtures/pdf-fixture-gen -- tests/fixtures
-```
-
-Output (structural validation with PdfPig):
-
-```
 native_text.pdf: 2 pages, valid PDF
 multipage_scanned.pdf: 3 pages, valid PDF
 mixed.pdf: 3 pages, valid PDF
 large_text.pdf: 100 pages, valid PDF
 ```
 
-Fixture inventory matches directive §8: clean / rotated / low-contrast /
-blurred / two-column / table images; native-text, multipage-scanned, mixed,
-100-page, empty and corrupt PDFs. Ground truth for on-device acceptance:
-`tests/fixtures/GROUND-TRUTH.md`.
+Fixtures are rebuilt with the Unicode-font builder; ground truth for the
+pending on-device acceptance run is `tests/fixtures/GROUND-TRUTH.md`.
 
-## 5. Security and privacy checks — PASSED
+## 8. Could NOT be performed in this environment (unchanged disclosure)
 
-- Android manifest audit of the SHIPPED APK (`aapt dump badging`):
-
-  ```
-  package: name='com.lightworldtech.tobiassistant' versionCode='1' versionName='0.1.0'
-  uses-permission: name='android.permission.CAMERA'
-  ```
-
-  That is the entire permission list (plus AndroidX's harmless auto-generated
-  dynamic-receiver permission). **No INTERNET and no ACCESS_NETWORK_STATE** —
-  ML Kit's transitive Play-Services manifests try to merge both in, and the
-  app manifest explicitly strips them with `tools:node="remove"`, so Android
-  blocks any network socket at runtime. Documents cannot leave the device.
-- Release APK signing verified with `keytool -printcert -jarfile` (see
-  SHA256SUMS.txt section for the certificate subject).
-- Windows app: no network APIs referenced; storage confined to
-  `%AppData%\LightworldTech\TobiAssistant`; installer requires no elevation.
-
-## 6. Could not be performed in this environment
-
-Honestly disclosed (also in ACCESSIBILITY-TESTING-REPORT.md §2):
-
-1. TalkBack / NVDA / JAWS manual passes (no device / no Windows).
+1. TalkBack / NVDA / JAWS manual passes — no device, no Windows host.
 2. On-device OCR execution (ML Kit needs Android; Tesseract natives are
-   Windows-only; no sudo to install the Linux tesseract CLI).
+   Windows-only) — **no real-device OCR or screen-reader test is claimed
+   anywhere in this release**.
 3. Braille display output verification.
-4. Reading the exported PDF with a screen reader (structure verified by
-   extraction tests instead).
+4. Reading an Android-produced exported PDF on a device (the .NET twin of
+   the export writer is fully round-trip tested with PdfPig; the Android
+   path uses PDFBox's subsetter against API signatures verified from the
+   shipped AAR).

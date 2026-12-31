@@ -16,6 +16,12 @@ if (!Directory.Exists(fixturesDir))
     return 1;
 }
 
+// Unicode-capable font for the builder (TA-001A P0-4).
+var fontPath = Path.Combine(AppContext.BaseDirectory, "DejaVuSans.ttf");
+if (!File.Exists(fontPath))
+    fontPath = Path.Combine(fixturesDir, "..", "..", "core", "fonts", "DejaVuSans.ttf");
+var fontData = File.ReadAllBytes(fontPath);
+
 // ----------------------------------------------------------- native text PDF
 var judgment = string.Join("\n",
     "IN THE HIGH COURT OF THE REPUBLIC OF GHANA",
@@ -29,7 +35,7 @@ var judgment = string.Join("\n",
     "the plaintiff in the sum of GH\u00A210,000.00 with costs of GH\u00A12,000.00.");
 
 {
-    var builder = new SearchablePdfBuilder();
+    var builder = new SearchablePdfBuilder(fontData);
     builder.AddTextPage(judgment);
     builder.AddTextPage("Page two: the court's reasoning continues here. " +
         "The appeal is synthetic, and so is this page. " +
@@ -39,7 +45,7 @@ var judgment = string.Join("\n",
 
 // ----------------------------------------------------------- multipage scanned PDF (image-only)
 {
-    var builder = new SearchablePdfBuilder();
+    var builder = new SearchablePdfBuilder(fontData);
     foreach (var page in new[] { "scanned_page_1.jpg", "scanned_page_2.jpg", "scanned_page_3.jpg" })
     {
         var jpeg = File.ReadAllBytes(Path.Combine(fixturesDir, page));
@@ -51,7 +57,7 @@ var judgment = string.Join("\n",
 
 // ----------------------------------------------------------- mixed PDF (text page + image page)
 {
-    var builder = new SearchablePdfBuilder();
+    var builder = new SearchablePdfBuilder(fontData);
     builder.AddTextPage(judgment);
     var jpeg = File.ReadAllBytes(Path.Combine(fixturesDir, "scanned_page_1.jpg"));
     var (w, h) = SearchablePdfBuilder.JpegSize(jpeg);
@@ -62,7 +68,7 @@ var judgment = string.Join("\n",
 
 // ----------------------------------------------------------- large PDF (100 text pages)
 {
-    var builder = new SearchablePdfBuilder();
+    var builder = new SearchablePdfBuilder(fontData);
     var sb = new StringBuilder();
     foreach (var sentence in new[]
     {

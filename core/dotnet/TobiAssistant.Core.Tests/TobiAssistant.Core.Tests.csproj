@@ -20,4 +20,9 @@
     <ProjectReference Include="..\TobiAssistant.Core\TobiAssistant.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Unicode test font (Bitstream Vera licence, see core/fonts). -->
+    <None Include="..\..\fonts\DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" Link="DejaVuSans.ttf" />
+  </ItemGroup>
+
 </Project>

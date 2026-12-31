@@ -1,19 +1,20 @@
 # Tobi Assistant
 
 **Your Intelligent Accessibility Companion**
-Lightworld Technologies Limited · Pilot release **v0.1.0 (TA-001)**
+Lightworld Technologies Limited · Pilot release **v0.1.1 (TA-001A)**
 
 Tobi Assistant enables blind and visually impaired people — lawyers, students,
 healthcare professionals and everyone else — to read printed and digital
 documents independently:
 
-- **Scan and Read** — photograph a document with the phone camera and listen to it.
-- **Open Document** — import images (JPEG/PNG/WEBP) and PDFs, including scanned PDFs.
+- **Scan and Read** — photograph a document with the phone camera and listen to it; sideways photos are auto-retried at other orientations.
+- **Open Document** — import images (JPEG/PNG/WEBP) and PDFs, including scanned PDFs. On Android, also **Share** from WhatsApp, Gmail or any file manager, and **Open With** for PDFs.
 - **Offline OCR** — ML Kit on Android, Tesseract on Windows. Nothing is uploaded: the Android app has **no internet permission at all**.
-- **Read aloud** — play/pause/resume/stop, speed and pitch control, sentence/paragraph/page navigation with the spoken sentence highlighted.
+- **Read aloud** — play/pause/resume/stop, speed and pitch control, sentence/paragraph/page navigation with the spoken sentence highlighted. Speech errors stop at the failed sentence and are announced — never skipped.
+- **Mixed-content PDFs** — native text preserved verbatim; embedded image text recognized and merged without duplicates; unreadable, empty and low-confidence pages are announced, never skipped silently.
 - **Search & bookmarks** — find any word, jump to results, bookmark your place; reading position survives restarts.
-- **Accessible exports** — plain text and **searchable PDF** (the original page image plus an invisible, selectable OCR text layer).
-- **Accessible by design** — TalkBack on Android, Narrator/NVDA/JAWS on Windows, keyboard navigation, large type, dark and light themes, spoken progress and errors.
+- **Accessible exports** — plain text and **searchable PDF** (page image plus an invisible, selectable OCR text layer). Unicode (Ɛ, Ɔ, ¢) is preserved; no characters are ever truncated.
+- **Accessible by design** — TalkBack on Android, Narrator/NVDA/JAWS on Windows, keyboard navigation, large type, dark and light themes, spoken progress and errors, in-app Help, offline-only voice enforcement.
 
 ## Repository layout
 
@@ -42,6 +43,7 @@ scripts                 Build helper scripts (icons, fixtures)
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Installation and everyday use with a screen reader |
 | [docs/ACCESSIBILITY-TESTING-REPORT.md](docs/ACCESSIBILITY-TESTING-REPORT.md) | What was tested and what still needs device testing |
 | [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) | Automated test evidence from the release build |
+| [docs/RELEASE-NOTES-0.1.1.md](docs/RELEASE-NOTES-0.1.1.md) | Changes in the TA-001A correction release |
 | [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md) | Honest list of what the pilot does not do |
 | [docs/DEPENDENCIES-LICENSES.md](docs/DEPENDENCIES-LICENSES.md) | Full dependency and licence inventory |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | TA-002 and beyond |

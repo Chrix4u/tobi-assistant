@@ -20,7 +20,6 @@ public static class TextSegmenter
         if (string.IsNullOrEmpty(raw)) return string.Empty;
         var cleaned = raw.Replace("\r\n", "\n").Replace('\r', '\n');
         var sb = new System.Text.StringBuilder(cleaned.Length);
-        var inBlank = false;
         foreach (var line in cleaned.Split('\n'))
         {
             var trimmed = line.Trim();
@@ -29,12 +28,10 @@ public static class TextSegmenter
                 // Upgrade the previous line break into a paragraph break
                 // (blank lines must survive normalization).
                 if (sb.Length > 0 && !sb.ToString().EndsWith("\n\n")) sb.Append('\n');
-                inBlank = true;
             }
             else
             {
                 sb.Append(trimmed).Append('\n');
-                inBlank = false;
             }
         }
         return sb.ToString().Trim('\n');

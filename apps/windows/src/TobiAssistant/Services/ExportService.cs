@@ -1,21 +1,47 @@
+using System;
 using System.Diagnostics;
 using System.IO;
-using TobiAssistant.Core;
-
-using System;
 using System.Linq;
+using TobiAssistant.Core;
 
 namespace TobiAssistant.Windows.Services;
 
+/// <summary>Export outcome (TA-001A P0-2/P0-4): problems are reported, never silent.</summary>
+public sealed record ExportResult(string FilePath, int UnrepresentableCharacters);
+
 /// <summary>
-/// Accessible exports (core/contracts: IDocumentExporter v1) using the same
-/// Core searchable-PDF builder as the rest of the product.
+/// Accessible exports (core/contracts: IDocumentExporter v1) using the Core
+/// searchable-PDF builder with an embedded Unicode font (DejaVu Sans), so
+/// Ghanaian letters (Ɛ, Ɔ), ¢ and typographic quotes survive the export
+/// (TA-001A P0-4). No recognized characters are ever discarded (P0-2).
 /// </summary>
 public sealed class ExportService
 {
     private readonly LibraryRepository _library;
+    private readonly byte[] _fontData;
 
-    public ExportService(LibraryRepository library) => _library = library;
+    public ExportService(LibraryRepository library)
+    {
+        _library = library;
+        _fontData = LoadFont();
+    }
+
+    private static byte[] LoadFont()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "fonts", "DejaVuSans.ttf"),
+            // source-tree fallback when running via `dotnet run`
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "fonts", "DejaVuSans.ttf"),
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "core", "fonts", "DejaVuSans.ttf"),
+        };
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path)) return File.ReadAllBytes(path);
+        }
+        throw new InvalidOperationException(
+            "The bundled Unicode font (DejaVuSans.ttf) is missing from the application folder.");
+    }
 
     public string BuildPlainText(long documentId)
     {
@@ -34,13 +60,15 @@ public sealed class ExportService
     }
 
     /// <summary>
-    /// Builds the searchable PDF: scanned pages keep their image with an
-    /// invisible OCR text layer; text pages are reflowed text.
+    /// Builds the searchable PDF into the per-document export cache:
+    /// scanned pages keep their image (fitted, centered, never cropped) with
+    /// an invisible OCR text layer; text pages are reflowed with the
+    /// embedded Unicode font. Originals are never modified.
     /// </summary>
-    public string BuildSearchablePdf(long documentId)
+    public ExportResult BuildSearchablePdf(long documentId)
     {
         var document = _library.LoadDocument(documentId);
-        var builder = new SearchablePdfBuilder();
+        var builder = new SearchablePdfBuilder(_fontData);
         foreach (var page in document.Pages)
         {
             if (page.ImagePath is not null && page.LayoutJson is not null)
@@ -58,24 +86,19 @@ public sealed class ExportService
                     }
                 }
             }
+            // Empty pages still emit a page so numbering is preserved (P0-5).
             builder.AddTextPage(page.Text);
         }
         var name = SafeFileName(document.Title);
-        var target = Path.Combine(StoragePaths.ExportsDir(), $"{name}-Tobi.pdf");
+        var target = Path.Combine(StoragePaths.ExportDir(documentId), $"{name}-Tobi.pdf");
         File.WriteAllBytes(target, builder.Build());
-        return target;
+        return new ExportResult(target, builder.UnrepresentableCharacters);
     }
 
-    public string ExportText(long documentId, string targetPath)
+    public ExportResult ExportText(long documentId, string targetPath)
     {
         File.WriteAllText(targetPath, BuildPlainText(documentId), System.Text.Encoding.UTF8);
-        return targetPath;
-    }
-
-    public void ExportSearchablePdf(long documentId, string targetPath)
-    {
-        var built = BuildSearchablePdf(documentId);
-        File.Copy(built, targetPath, overwrite: true);
+        return new ExportResult(targetPath, 0);
     }
 
     /// <summary>Opens the folder containing the export (Windows "share").</summary>

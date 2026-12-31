@@ -130,13 +130,14 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
 
     val listState = rememberLazyListState()
 
-    // Keep the spoken sentence visible.
+    // Keep the spoken sentence visible; announce low-confidence pages (P0-6).
     LaunchedEffect(state.sentenceIndex, items.size) {
         if (items.isEmpty()) return@LaunchedEffect
         val target = items.indexOfFirst { item ->
             state.sentenceIndex >= item.firstSentence && state.sentenceIndex < item.firstSentence + item.sentenceCount
         }.let { if (it >= 0) it else 0 }
         listState.animateScrollToItem(target)
+        vm.announceLowConfidenceIfNeeded()
     }
 
     val currentPage = sentences.at(state.sentenceIndex)?.pageIndex ?: 0

@@ -12,4 +12,8 @@
     <ProjectReference Include="..\..\..\core\dotnet\TobiAssistant.Core\TobiAssistant.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\..\core\fonts\DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" Link="DejaVuSans.ttf" />
+  </ItemGroup>
+
 </Project>

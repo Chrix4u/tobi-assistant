@@ -2,8 +2,11 @@
 
 The repository lives at **https://github.com/Chrix4u/tobi-assistant**
 (branch `main`). Pushing a `v*` tag makes both workflows run tests, build the
-apps and attach artifacts to a GitHub Release automatically. Release
-**v0.1.0** was published this way on 1 January 2027.
+apps and attach artifacts to a GitHub Release automatically. Releases
+**v0.1.0** (pilot) and **v0.1.1** (TA-001A corrections) were published this
+way. Artifact names are derived from the project versions (TA-001A P2-18) —
+bump the version in `apps/android/app/build.gradle.kts` and
+`apps/windows/src/TobiAssistant/TobiAssistant.csproj`, then tag.
 
 This page documents the remaining owner-side setup and the future release
 process.
@@ -36,9 +39,9 @@ with the official keystore.
 ## 3. Releasing future versions
 
 ```bash
-# bump versionCode/versionName in apps/android/app/build.gradle.kts,
-# <Version> in apps/windows/src/TobiAssistant/TobiAssistant.csproj,
-# the artifact names in the workflows and installer script, then:
+# bump versionCode/versionName in apps/android/app/build.gradle.kts and
+# <Version> in apps/windows/src/TobiAssistant/TobiAssistant.csproj
+# (artifact names are derived automatically — nothing else to edit), then:
 git tag v0.2.0
 git push origin v0.2.0
 ```

@@ -50,15 +50,27 @@ PDF ──► native text extraction ──┬─ enough text ──► paragrap
                                 └─ scanned ──► render ──► OCR ─────┘      (text + image + OCR line boxes)
 ```
 
-- **Decision rule:** an extracted page with < ~30 characters of native text is
-  treated as scanned and OCR'd.
-- **OCR line boxes** (text + pixel rectangles) are stored per page as JSON.
-  They drive the invisible text layer of the searchable-PDF export.
+- **Classification (TA-001A P0-1):** each page is classified from its
+  native-text length AND whether it embeds a content image (>=150px on a
+  side or >=40k px area — logos/bullets don't count). The 0.1.0 single
+  30-character threshold is gone. Native text is kept verbatim; mixed
+  (hybrid) pages additionally gain unique embedded-image text via
+  normalized containment dedupe; blank pages are stored empty instead of
+  being OCR'd into garbage.
+- **Orientation retry (P1-13):** when an image's first OCR pass recognizes
+  fewer than 40 characters, the importer retries at 90/180/270 degrees and
+  keeps the pass with the most text.
+- **OCR line boxes + confidences** (text, pixel rectangles, confidence) are
+  stored per page as JSON. Boxes drive the invisible text layer of the
+  searchable-PDF export; confidences flag low-confidence pages (schema v2)
+  which the reader announces (P0-6).
 - **Contrast enhancement:** grayscale 1st/99th-percentile stretch, applied
   only when the histogram shows poor range (faint photocopies, dim photos).
-- **Failure isolation:** corrupt/empty files, damaged PDFs and unreadable
-  pages produce spoken user-facing errors; one bad page never aborts a whole
-  import (the page is stored empty and flagged).
+- **Failure isolation (P0-5):** corrupt/empty files and password-protected
+  PDFs produce explicit spoken errors (P1-12); unreadable pages are STORED
+  (page numbering preserved) and counted, and the import summary announces
+  how many pages were unreadable, empty, low-confidence or contained image
+  text. Nothing is skipped silently.
 
 ## 4. The reader model
 
@@ -77,16 +89,23 @@ PDF ──► native text extraction ──┬─ enough text ──► paragrap
 ## 5. Accessible export
 
 - **Plain text**: UTF-8, `Page N` headers.
-- **Searchable PDF**: scanned pages keep the original page image with an
-  invisible (`3 Tr`) text layer positioned from the stored OCR line boxes —
-  the export looks like the original but is fully selectable, searchable and
-  screen-reader-readable. Native-text pages are reflowed into visible text
-  pages (overflow continues onto extra pages rather than losing content).
-  The .NET writer is a from-scratch, dependency-free PDF generator
-  (`core/dotnet/SearchablePdfBuilder.cs`) whose round-trip is unit-tested by
-  re-opening its output with PdfPig; Android uses the PDFBox port.
+- **Searchable PDF**: every exported page is A4 with the page image fitted
+  and CENTERED (never cropped — the 0.1.0 landscape-cropping defect is
+  fixed, P0-3). Scanned pages keep the original image with an invisible
+  (`3 Tr`) text layer positioned from the stored OCR line boxes;
+  native-text pages are reflowed. **No characters are ever truncated
+  (P0-2):** over-long invisible lines shrink toward 4pt and then stack on
+  segments below; over-long words hard-break across lines. **Unicode is
+  preserved (P0-4):** both platforms embed DejaVu Sans (Bitstream Vera
+  licence) as an Identity-H CID font; the .NET writer builds the
+  CIDFontType2 dictionary, per-glyph widths and a ToUnicode CMap from
+  scratch (`core/dotnet/TrueTypeFont.cs` + `SearchablePdfBuilder.cs`),
+  while Android uses PDFBox's subsetter. Characters without glyphs are
+  transcribed and REPORTED, never silent. The .NET writer's round-trip is
+  unit-tested by re-opening its output with PdfPig.
 - Originals are never modified; exports always go to user-chosen locations
-  (SAF on Android, SaveFileDialog on Windows).
+  (SAF on Android, SaveFileDialog on Windows), and the per-document export
+  cache is removed when the document is deleted (P1-11).
 
 ## 6. Accessibility architecture
 

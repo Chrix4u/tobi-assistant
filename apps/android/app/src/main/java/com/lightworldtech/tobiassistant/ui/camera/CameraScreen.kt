@@ -146,9 +146,10 @@ fun CameraScreen(app: TobiApplication, onDone: (Long) -> Unit, onCancelled: () -
                         }
                     }
                 }
-                val docId = app.documents.importCameraCaptures(capturedFiles.toList(), listener)
+                val result = app.documents.importCameraCaptures(capturedFiles.toList(), listener)
                 capturedFiles.forEach { it.delete() } // import stored its own enhanced JPEGs
-                withContext(Dispatchers.Main) { onDone(docId) }
+                app.pendingImportNote = app.importSummaryNote(result.summary).ifEmpty { null }
+                withContext(Dispatchers.Main) { onDone(result.documentId) }
             } catch (e: ImportException) {
                 withContext(Dispatchers.Main) { error = e.message }
                 processing = false
