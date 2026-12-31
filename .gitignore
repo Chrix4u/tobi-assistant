@@ -1,0 +1,30 @@
+# Build outputs
+apps/android/app/build/
+apps/android/.gradle/
+apps/android/build/
+apps/android/local.properties
+apps/android/artifacts/
+apps/windows/publish/
+apps/windows/src/*/bin/
+apps/windows/src/*/obj/
+core/dotnet/*/bin/
+core/dotnet/*/obj/
+tests/fixtures/pdf-fixture-gen/bin/
+tests/fixtures/pdf-fixture-gen/obj/
+
+# Signing (never commit release keystores or passwords)
+apps/android/keystore.properties
+*.jks
+*.keystore
+
+# IDE / OS noise
+.idea/
+*.iml
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local test scratch
+download/
+*.tmp

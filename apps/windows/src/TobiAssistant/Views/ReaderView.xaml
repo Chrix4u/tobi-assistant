@@ -1,0 +1,86 @@
+<UserControl x:Class="TobiAssistant.Windows.Views.ReaderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True"
+             Unloaded="ReaderView_OnUnloaded">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+            <Button Content="_Back" Click="Back_Click" MinWidth="110"/>
+            <Button x:Name="PlayButton" Content="_Read aloud" Click="PlayPause_Click" MinWidth="160"
+                    FontWeight="Bold"
+                    AutomationProperties.HelpText="Starts, pauses and resumes reading"/>
+            <Button Content="_Stop" Click="Stop_Click" MinWidth="110"
+                    AutomationProperties.HelpText="Stops reading and keeps your position"/>
+            <Button Content="_Bookmark" Click="AddBookmark_Click" MinWidth="150"
+                    AutomationProperties.HelpText="Add a bookmark at the current sentence"/>
+            <Button Content="Book_mark list" Click="ToggleBookmarks_Click" MinWidth="160"
+                    AutomationProperties.HelpText="Show or hide your bookmarks"/>
+            <Button Content="Export _text" Click="ExportText_Click" MinWidth="150"/>
+            <Button Content="Export searchable _PDF" Click="ExportPdf_Click" MinWidth="240"/>
+            <Button Content="_Share" Click="Share_Click" MinWidth="110"
+                    AutomationProperties.HelpText="Build the searchable PDF and reveal it in Explorer"/>
+        </WrapPanel>
+
+        <!-- Search + results / bookmarks -->
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                <TextBox x:Name="SearchBox" Width="360" KeyDown="SearchBox_OnKeyDown"
+                         AutomationProperties.Name="Search in document. Type a word or phrase and press Enter."/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="Clos_e results" Click="CloseLists_Click" MinWidth="140"/>
+        </Grid>
+        <ListBox Grid.Row="1" x:Name="ResultsList" Visibility="Collapsed" Height="180"
+                 Margin="0,46,0,8"
+                 SelectionChanged="ResultsList_OnSelectionChanged"
+                 AutomationProperties.Name="Search results. Press Enter on a result to jump to it."/>
+
+        <!-- Document text -->
+        <FlowDocumentScrollViewer Grid.Row="2"
+                                  x:Name="DocViewer"
+                                  IsToolBarVisible="False"
+                                  KeyboardNavigation.TabNavigation="Local"
+                                  AutomationProperties.Name="Document text. The sentence being read is highlighted."/>
+
+        <!-- Transport -->
+        <Border Grid.Row="3" Background="#F0F2F5" Padding="12,10">
+            <StackPanel>
+                <TextBlock x:Name="PositionText" Text="" HorizontalAlignment="Center"
+                           FontSize="16" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Content="«" Click="PreviousPage_Click" MinWidth="70" FontSize="26"
+                            AutomationProperties.Name="Previous page"/>
+                    <Button Content="‹¶" Click="PreviousParagraph_Click" MinWidth="70" FontSize="26" Margin="6,6,0,6"
+                            AutomationProperties.Name="Previous paragraph"/>
+                    <Button Content="‹" Click="PreviousSentence_Click" MinWidth="70" FontSize="26" Margin="6,6,0,6"
+                            AutomationProperties.Name="Previous sentence"/>
+                    <Button Content="›" Click="NextSentence_Click" MinWidth="70" FontSize="26" Margin="6,6,0,6"
+                            AutomationProperties.Name="Next sentence"/>
+                    <Button Content="¶›" Click="NextParagraph_Click" MinWidth="70" FontSize="26" Margin="6,6,0,6"
+                            AutomationProperties.Name="Next paragraph"/>
+                    <Button Content="»" Click="NextPage_Click" MinWidth="70" FontSize="26" Margin="6,6,0,6"
+                            AutomationProperties.Name="Next page"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <TextBlock Text="Reading speed:" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Slider x:Name="SpeedSlider" Width="320" Minimum="0.5" Maximum="3.0"
+                            ValueChanged="SpeedSlider_OnValueChanged"
+                            AutomationProperties.Name="Reading speed"/>
+                    <TextBlock x:Name="SpeedLabel" Text="1.0x" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

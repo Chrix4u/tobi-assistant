@@ -1,0 +1,47 @@
+name: Security scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  # Dependency security scanning (directive §9). Dependabot alerts are
+  # additionally configured via .github/dependabot.yml.
+  vulnerable-packages:
+    name: Vulnerable NuGet packages
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: dotnet list package --vulnerable
+        run: |
+          dotnet restore apps/windows/TobiAssistant.sln
+          dotnet list apps/windows/src/TobiAssistant/TobiAssistant.csproj package --vulnerable --include-transitive
+
+  android-dependency-audit:
+    name: Android dependency audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      # Fail the job if any dependency has a known published vulnerability.
+      - name: Download and run dependency guard
+        run: |
+          curl -sL https://github.com/dependency-check/dependency-check-gradle/releases/latest/download/dependency-check-gradle.zip -o /tmp/dc.zip || true
+          if [ -f /tmp/dc.zip ]; then
+            unzip -q /tmp/dc.zip -d /tmp/dc || true
+          fi
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath

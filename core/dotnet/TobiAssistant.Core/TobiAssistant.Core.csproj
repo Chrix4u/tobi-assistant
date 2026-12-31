@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>TobiAssistant.Core</RootNamespace>
+    <Description>Platform-neutral document model, segmentation, search and searchable-PDF generation for Tobi Assistant.</Description>
+    <Company>Lightworld Technologies Limited</Company>
+    <Copyright>Copyright © 2026 Lightworld Technologies Limited</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Apache-2.0, pure managed: PDF text extraction (runs on any OS).
+         (Package id is "PdfPig"; the namespace stays UglyToad.PdfPig.) -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+
+</Project>

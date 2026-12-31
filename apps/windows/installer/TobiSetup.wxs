@@ -1,0 +1,57 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!--
+    Tobi Assistant Windows MSI definition (WiX v4/v5 schema).
+    Build on Windows:  wix build TobiSetup.wxs -arch x64 -o Tobi-Assistant-0.1.0.msi
+    The MSI carries the same upgrade code forever so future versions update
+    in place (directive §9: stable application identifiers).
+  -->
+  <Package Name="Tobi Assistant"
+           Manufacturer="Lightworld Technologies Limited"
+           Version="0.1.0"
+           UpgradeCode="6f4d2f5e-9b64-4d5e-8f52-4a02fa8e46b1"
+           Language="1033"
+           Codepage="1252"
+           Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Tobi Assistant is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Standard per-machine install into Program Files. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Tobi Assistant" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Tobi Assistant" Level="1">
+      <ComponentGroupRef Id="AppComponents" />
+    </Feature>
+
+    <!-- UI: bare-minimal interactive installer. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <ComponentGroup Id="AppComponents" Directory="INSTALLFOLDER">
+      <!-- Files are harvested from the publish output at build time; the
+           companion build script (installer/build-msi.ps1) generates the
+           fragment with heat/wix.exe. -->
+      <Component Id="MainExe" Guid="b8a1d1f3-2c4b-4e6d-9a18-9f1c3e2b7d01">
+        <File Id="TobiExe" Source="$(sys.SOURCEFILEDIR)..\publish\win-x64\TobiAssistant.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Start-menu shortcut for keyboard and screen-reader launch. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="Tobi Assistant" />
+    </StandardDirectory>
+    <Component Id="StartMenuShortcut" Guid="b8a1d1f3-2c4b-4e6d-9a18-9f1c3e2b7d02" Directory="AppMenuFolder">
+      <Shortcut Id="AppShortcut"
+                Name="Tobi Assistant"
+                Description="Tobi Assistant - Your Intelligent Accessibility Companion"
+                Target="[INSTALLFOLDER]TobiAssistant.exe"
+                WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\LightworldTech\TobiAssistant"
+                     Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+    </Component>
+    <Feature Id="ShortcutFeature" Title="Start menu shortcut" Level="1">
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

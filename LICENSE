@@ -1,0 +1,20 @@
+Tobi Assistant
+Copyright (c) 2026 Lightworld Technologies Limited. All rights reserved.
+
+This repository and its built applications are the proprietary work of
+Lightworld Technologies Limited. Redistribution, modification or reverse
+engineering of the applications or source code is not permitted without prior
+written permission from Lightworld Technologies Limited.
+
+Third-party components are used under their own licences; the complete
+inventory is in docs/DEPENDENCIES-LICENSES.md. The pilot bundles:
+
+  - ML Kit text recognition (Android) — Google, Apache License 2.0 / terms
+  - PDFBox Android port (com.tom_roush:pdfbox-android) — Apache License 2.0
+  - Tesseract OCR + eng fast model — Apache License 2.0
+  - PdfPig — Apache License 2.0
+  - Docnet.Core — MIT License
+  - .NET runtime & libraries — MIT (distribution permitted)
+  - AndroidX / Jetpack Compose — Apache License 2.0
+
+Contact: legal@lightworldtech.example
