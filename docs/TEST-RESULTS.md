@@ -77,8 +77,13 @@ BUILD SUCCESSFUL in 17m 13s
 
 ```
 package: name='com.lightworldtech.tobiassistant' versionCode='2' versionName='0.1.1'
-uses-permission: name='android.permission.CAMERA'        <- the only permission
+uses-permission: name='android.permission.CAMERA'   <- the only runtime permission
 ```
+
+(The dump also lists `com.lightworldtech.tobiassistant.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
+— a signature-scoped permission AGP auto-generates for safe receiver
+registration on API 34; it is not a permission grant and grants nothing to
+any other app. No `INTERNET` permission is present — verified.)
 
 Stable identifier + versionCode 2 → **updates installed 0.1.0 in place**.
 `apksigner verify`:
@@ -90,7 +95,9 @@ Signer #1 certificate SHA-256 digest:
   d829c84923f885a92edd05f5885a5797f9a0f34e701630888d4c30c7e734bac4
 ```
 
-Same official key as 0.1.0. APK size 57,194,998 bytes.
+Same official key as 0.1.0. APK size 58,409,515 bytes (was 57,194,998 in the
+pre-remediation build — the growth is the patched Bouncy Castle 1.87,
+§6).
 
 ## 5. Windows build — PASSED, 0 warnings
 
@@ -105,16 +112,77 @@ Build succeeded. 0 Warning(s). 0 Error(s).
 Portable package: `Tobi-Assistant-0.1.1-Portable-win-x64.zip`
 (DejaVuSans.ttf + tessdata/eng verified inside the archive).
 
-## 6. Dependency vulnerability scanning — PASSED (P2-16)
+## 6. Dependency vulnerability scanning — PASSED after remediation (P2-16)
 
 - NuGet: `dotnet list package --vulnerable --include-transitive` → no
   vulnerable packages in either project (the CI job now FAILS the build on
   any finding, by exit code and report text).
-- Android: `scripts/audit_android_deps.py` resolved the full
-  releaseRuntimeClasspath tree and checked every coordinate against the
-  GitHub Advisory Database — no matched advisories. (Maven-ecosystem
-  advisory coverage is thinner than npm/pip; Dependabot alerting remains
-  the second net and the limitation is documented.)
+- Android: `scripts/audit_android_deps.py` resolves the full
+  releaseRuntimeClasspath tree and checks every coordinate against the
+  GitHub Advisory Database, failing the build on any hit.
+
+  **The enforcement caught a real vulnerability.** The first CI run
+  (commit 2fff898) failed with:
+
+  ```
+  VULNERABLE org.bouncycastle:bcprov-jdk15to18:1.68 — GHSA-9pwp-9qqc-pr26
+    (critical): Name Constraints bypass via trailing dot in rfc822Name and
+    URI [range < 1.85]
+  VULNERABLE org.bouncycastle:bcprov-jdk15to18:1.68 — GHSA-574f-3g2m-x479
+    (critical): GOST 28147 CTR mode reuses keystream after 255 blocks
+    [range >= 1.59, <= 1.80.1]
+  …plus 2 high (GHSA-qp49-qgx5-5m26, GHSA-cggx-vw4r-j93f) and 7 medium
+  advisories; identical ranges hit bcpkix-jdk15to18:1.68
+  ```
+
+  Bouncy Castle 1.68 is pinned transitively by `com.tom_roush:pdfbox-android:1.8.10.3`
+  (declared in its POM for PDF-encryption support). **Remediation:** the app
+  now constrains `bcprov-jdk15to18`, `bcpkix-jdk15to18` and `bcutil-jdk15to18`
+  to the patched **1.87** release (`apps/android/app/build.gradle.kts`).
+
+  **Compatibility verification (static):** a bytecode-level audit parsed the
+  constant pools of all 776 classes in pdfbox-android 1.8.10.3 and extracted
+  every `org.bouncycastle` reference (28 classes, 38 methods, 2 fields). All
+  referenced classes and every method reachable from Tobi's import path exist
+  in BC 1.87. Exactly 5 method references are absent from 1.87, and all of
+  them lie inside pdfbox's **public-key** (Adobe.PubSec) decryption path:
+
+  - `ASN1InputStream.close()` is inherited from `java.io.FilterInputStream`
+    in 1.87 — not actually missing.
+  - `RecipientId.match`, `JceKeyTransEnvelopedRecipient.setProvider`,
+    `KeyTransRecipientId.getIssuer/getSerialNumber` execute only AFTER
+    `PublicKeyDecryptionMaterial.getCertificate()` returns a certificate.
+    Tobi opens documents **without a keystore** (no certificate material
+    exists in the app), so `getCertificate()` throws `NullPointerException`
+    on `keyStore.size()` before those calls are reached — identically with
+    BC 1.68 and 1.87. The importer catches it and reports the document as
+    unreadable; standard password-protected PDFs (the common case, P1-12)
+    are rejected by PDFBox's own `InvalidPasswordException`, which does not
+    involve Bouncy Castle at all.
+
+  **Audit-script fix (same commit):** the first remediation run still
+  reported 1.68 because Gradle's dependency report prints conflicts as
+  `requested -> selected` (`bcprov-jdk15to18:1.68 -> 1.87`) and the parser
+  audited the *requested* version — i.e. versions conflict resolution had
+  discarded. `scripts/audit_android_deps.py` now audits the **selected**
+  version (what is actually dexed into the APK). Side effect of the fix:
+  the pre-fix run also double-counted ~100 requested-version duplicates
+  (six kotlin-stdlib coordinates, etc.), inflating "234 dependencies" to
+  what is really 135 uniquely resolved coordinates.
+
+  After both fixes, the local audit re-ran green — **135 resolved
+  dependencies checked, 0 matched advisories**:
+
+  ```
+  ok          org.bouncycastle:bcpkix-jdk15to18:1.87
+  ok          org.bouncycastle:bcprov-jdk15to18:1.87
+  ok          org.bouncycastle:bcutil-jdk15to18:1.87
+  :: no known vulnerabilities matched the resolved dependency set
+  ```
+
+  The same audit runs as an enforcing CI job (`.github/workflows/security.yml`).
+  (Maven-ecosystem advisory coverage is thinner than npm/pip; Dependabot
+  alerting remains the second net and the limitation is documented.)
 
 ## 7. Fixture regeneration — PASSED
 

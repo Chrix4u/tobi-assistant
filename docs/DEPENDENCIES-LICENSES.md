@@ -1,4 +1,4 @@
-# Dependency and licence inventory — Tobi Assistant 0.1.0
+# Dependency and licence inventory — Tobi Assistant 0.1.1
 
 Generated 31 December 2026 from the build files used for this release.
 
@@ -15,6 +15,7 @@ Generated 31 December 2026 from the build files used for this release.
 | androidx.core:core-ktx | 1.13.1 | Apache-2.0 | Core utilities |
 | com.google.mlkit:text-recognition | 16.0.1 | Google ML Kit Terms (on-device, offline) | Bundled Latin OCR model |
 | com.tom_roush:pdfbox-android | 1.8.10.3 | Apache-2.0 | PDF text extraction + searchable-PDF writing |
+| org.bouncycastle (bcprov/bcpkix/bcutil-jdk15to18, transitive via pdfbox-android) | 1.87 (constrained; pdfbox pins 1.68) | MIT (Bouncy Castle licence) | PDF-encryption handling inside pdfbox; constrained to the patched release because 1.68 has published critical advisories |
 | androidx.room (runtime/ktx/compiler) | 2.6.1 | Apache-2.0 | Local database |
 | androidx.camera (core/camera2/lifecycle/view) | 1.3.4 | Apache-2.0 | Scan and Read capture |
 | androidx.exifinterface | 1.3.7 | Apache-2.0 | Photo orientation |

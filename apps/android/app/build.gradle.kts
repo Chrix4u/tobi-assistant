@@ -105,6 +105,22 @@ dependencies {
     // PDF text extraction (Apache-licensed PDFBox port, offline)
     implementation("com.tom_roush:pdfbox-android:1.8.10.3")
 
+    // TA-001A P2-16 remediation: pdfbox-android 1.8.10.3 pins Bouncy Castle 1.68,
+    // which the enforced advisory audit (scripts/audit_android_deps.py) rejects —
+    // 2 critical (GHSA-9pwp-9qqc-pr26, GHSA-574f-3g2m-x479), 2 high
+    // (GHSA-qp49-qgx5-5m26, GHSA-cggx-vw4r-j93f) and 7 medium advisories.
+    // The same artifacts are forced to the patched 1.87 release. Compatibility
+    // was verified statically: every org.bouncycastle class/method reachable
+    // from Tobi's import path resolves in 1.87; the only incompatible
+    // references sit in pdfbox's public-key decryption path, which throws
+    // (missing keystore) before reaching them — with 1.68 as well — and the
+    // importer reports those documents as unreadable. See docs/TEST-RESULTS.md.
+    constraints {
+        implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+        implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+        implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
+    }
+
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
 

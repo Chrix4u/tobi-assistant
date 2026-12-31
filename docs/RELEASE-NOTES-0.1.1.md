@@ -70,7 +70,14 @@ and reading positions).
 - **Enforced vulnerability scanning (P2-16):** the NuGet scan now FAILS the
   build on findings; a new Android job checks every resolved dependency
   against the GitHub Advisory Database (with the coverage caveat documented).
-- **Regression tests (P2-17):** 44 .NET Core tests (was 13) + 22 Android JVM
+  The enforcement proved itself immediately: the first run **failed the build**
+  on Bouncy Castle 1.68 (pinned transitively by pdfbox-android — 2 critical,
+  2 high, 7 medium advisories, including GHSA-9pwp-9qqc-pr26 and
+  GHSA-574f-3g2m-x479). The release forces the same Bouncy Castle artifacts
+  up to the patched **1.87** release; compatibility with pdfbox-android was
+  verified statically and the audit now passes (see
+  `docs/TEST-RESULTS.md` §6).
+- **Regression tests (P2-17):** 44 .NET Core tests (was 13) + 28 Android JVM
   tests (was 14) covering every corrected defect: long lines, long words,
   landscape images, mixed content, Unicode round trips, failed pages,
   orientation policy, page-fit geometry, deletion reporting.

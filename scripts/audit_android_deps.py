@@ -37,10 +37,14 @@ def resolve_dependencies() -> list[tuple[str, str]]:
         print(output[-2000:])
         sys.exit(f"gradle dependencies failed with exit code {proc.returncode}")
     coords = set()
-    # Matches lines like "+--- com.google.mlkit:text-recognition:16.0.1"
-    pattern = re.compile(r"[+\\|\\s]+--- ([a-zA-Z0-9_.\\-]+:[a-zA-Z0-9_.\\-]+):([a-zA-Z0-9_.\\-]+)")
+    # Matches lines like "+--- com.google.mlkit:text-recognition:16.0.1" and
+    # conflict-resolved lines like "+--- org.bouncycastle:bcprov:1.68 -> 1.87",
+    # where Gradle prints "requested -> selected". The SELECTED version (after
+    # the arrow) is what ends up on the classpath and must be audited.
+    pattern = re.compile(r"[+\\|\\s]+--- ([a-zA-Z0-9_.\\-]+:[a-zA-Z0-9_.\\-]+):([a-zA-Z0-9_.\\-]+)(?: -> ([a-zA-Z0-9_.\\-]+))?")
     for match in pattern.finditer(output):
-        group_artifact, version = match.group(1), match.group(2)
+        group_artifact = match.group(1)
+        version = match.group(3) or match.group(2)  # selected version wins
         # skip version ranges / dynamic versions and gradle internals
         if version and not version.startswith("{") and not version.endswith("}") and "{" not in version:
             coords.add((group_artifact, version))
