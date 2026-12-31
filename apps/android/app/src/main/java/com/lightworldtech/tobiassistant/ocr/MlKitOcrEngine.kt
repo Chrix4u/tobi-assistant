@@ -6,7 +6,7 @@ import android.graphics.Matrix
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.lightworldtech.tobiassistant.domain.OcrBlock
 import com.lightworldtech.tobiassistant.domain.OcrEngine
 import com.lightworldtech.tobiassistant.domain.OcrLine
@@ -39,7 +39,7 @@ class MlKitOcrEngine(private val context: Context) : OcrEngine {
     private fun convert(width: Int, height: Int, text: Text): OcrPageResult {
         val blocks = mutableListOf<OcrBlock>()
         var lowConfidence = false
-        for (block in text.blocks) {
+        for (block in text.textBlocks) {
             val lines = block.lines.mapNotNull { line ->
                 val box = line.boundingBox ?: return@mapNotNull null
                 val confidence = try { line.confidence } catch (_: Exception) { null }
@@ -48,7 +48,8 @@ class MlKitOcrEngine(private val context: Context) : OcrEngine {
             }
             if (lines.isEmpty()) continue
             val blockText = lines.joinToString("\n") { it.text }
-            blocks.add(OcrBlock(blockText, lines, try { block.confidence } catch (_: Exception) { null }))
+            // TextBlock exposes no confidence in ML Kit v2; lines carry it.
+            blocks.add(OcrBlock(blockText, lines, null))
         }
         return OcrPageResult(width, height, blocks, lowConfidence)
     }

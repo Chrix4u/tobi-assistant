@@ -80,7 +80,7 @@ class TextSegmenterTest {
         val index = TextSegmenter.buildSentenceIndex(doc)
         assertEquals(3, index.size)
         assertEquals(0, index.at(0)!!.pageIndex)
-        assertEquals(1, index.at(0)!!.paragraphIndex)
+        assertEquals(0, index.at(0)!!.paragraphIndex)
         assertEquals(0, index.at(0)!!.sentenceIndex)
         assertEquals(1, index.at(1)!!.sentenceIndex)
         assertEquals(1, index.at(2)!!.pageIndex)

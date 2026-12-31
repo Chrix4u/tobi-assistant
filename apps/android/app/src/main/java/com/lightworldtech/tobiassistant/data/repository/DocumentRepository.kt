@@ -320,7 +320,8 @@ class DocumentRepository(
         }
     }
 
-    private fun decodeForOcr(source: Source): Bitmap? = when (source) {
+    private fun decodeForOcr(source: Source): Bitmap? {
+        return when (source) {
         is Source.UriSource -> {
             val temp = File(context.cacheDir, "import-img-${System.nanoTime()}")
             try {
@@ -337,6 +338,7 @@ class DocumentRepository(
         }
         is Source.FileSource ->
             BitmapTools.decodeScaled(source.file, rotationDegrees = BitmapTools.scanForExifRotation(source.file))
+        }
     }
 
     private fun guessTitle(uri: Uri): String? = try {

@@ -44,31 +44,35 @@ object TextSegmenter {
 
     /**
      * Splits a page's normalized text into paragraphs. A paragraph is a block
-     * of consecutive non-empty lines; hard-wrapped lines are joined with a space
-     * and trailing hyphens are de-hyphenated.
+     * of consecutive non-empty lines; hard-wrapped lines are joined with a
+     * space and trailing hyphens are de-hyphenated. Blank lines close the
+     * current paragraph (identical to the C# TextSegmenter rules).
      */
     fun splitParagraphs(pageText: String): List<String> {
         val normalized = normalize(pageText)
         if (normalized.isEmpty()) return emptyList()
-        return normalized.split('\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .fold(mutableListOf<StringBuilder>()) { acc, line ->
-                val sb = acc.lastOrNull()
-                if (sb == null || sb.isEmpty()) {
-                    acc.add(StringBuilder(line))
-                } else {
-                    if (sb.isNotEmpty() && sb[sb.length - 1] == '-') {
-                        sb.deleteCharAt(sb.length - 1)
-                        sb.append(line)
-                    } else {
-                        sb.append(' ').append(line)
-                    }
+        val paragraphs = mutableListOf<String>()
+        val current = StringBuilder()
+        for (line in normalized.split('\n')) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) {
+                if (current.isNotEmpty()) {
+                    paragraphs.add(current.toString())
+                    current.setLength(0)
                 }
-                acc
+                continue
             }
-            .map { it.toString().trim() }
-            .filter { it.isNotEmpty() }
+            if (current.isEmpty()) {
+                current.append(trimmed)
+            } else if (current[current.length - 1] == '-') {
+                current.deleteCharAt(current.length - 1)
+                current.append(trimmed)
+            } else {
+                current.append(' ').append(trimmed)
+            }
+        }
+        if (current.isNotEmpty()) paragraphs.add(current.toString())
+        return paragraphs.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     /** Splits a single paragraph into sentences. */

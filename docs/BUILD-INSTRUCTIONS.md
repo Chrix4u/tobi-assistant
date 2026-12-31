@@ -6,8 +6,10 @@ must be compiled on Windows (one CI step does it automatically).
 
 ## 1. Android (Windows, macOS or Linux host)
 
-Requirements: **JDK 17+** and the **Android SDK** (platform 34, build-tools
-34.0.0). No Android Studio needed.
+Requirements: **JDK 17+ (a full JDK, not a JRE** — AGP's javac step needs
+`jlink`/`javac`, which headless JREs lack; Temurin 17 is what CI uses) and
+the **Android SDK** (platform 34, build-tools 34.0.0). No Android Studio
+needed.
 
 ```bash
 cd apps/android

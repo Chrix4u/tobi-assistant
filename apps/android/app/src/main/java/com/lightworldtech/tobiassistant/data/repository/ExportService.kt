@@ -232,7 +232,6 @@ class ExportService(private val context: Context, private val repository: Docume
             val mapped = when (c) {
                 'ɛ', 'ǝ', 'ə' -> 'e'; 'Ɛ', 'Ǝ' -> 'E'
                 'ɔ' -> 'o'; 'Ɔ' -> 'O'
-                'ɛ́' -> 'e'
                 'ḥ', 'ḫ' -> 'h'
                 '’', '\u2019', '\u2018', '‘' -> '\''
                 '“', '”' -> '"'

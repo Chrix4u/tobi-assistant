@@ -55,7 +55,7 @@ class SearchEngineTest {
 
     @Test
     fun `missing term returns nothing`() {
-        const val missing = "xylophone"
+        val missing = "xylophone"
         val document = doc()
         val index = TextSegmenter.buildSentenceIndex(document)
         assertTrue(SearchEngine.search(document, index, missing).isEmpty())
