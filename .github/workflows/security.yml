@@ -42,7 +42,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       # Keeps a human-readable, dated inventory of every resolved release
       # dependency in the build logs. Vulnerability ALERTING for these
       # coordinates is handled by Dependabot (gradle ecosystem, see
