@@ -58,6 +58,12 @@ jobs:
         with:
           python-version: "3.12"
       - uses: android-actions/setup-android@v4
+      # The Gradle dependency report needs a configured Android SDK, exactly
+      # like the build job (AGP validates build-tools during configuration).
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
       # Checks every resolved release dependency against the GitHub Advisory
       # Database and fails on any hit. Maven-ecosystem advisory coverage is
       # thinner than npm/pip; Dependabot alerting (enabled separately in the
