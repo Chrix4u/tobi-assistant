@@ -4,14 +4,19 @@
 
     <!--
       Tobi Assistant processes every document ON THE DEVICE.
-      Note: the application deliberately does NOT request the INTERNET
-      permission, so document content can never leave the phone.
+      The application deliberately does NOT request the INTERNET permission,
+      so document content can never leave the phone. The remove-directives
+      below strip INTERNET/ACCESS_NETWORK_STATE that ML Kit's transitive
+      Play-Services manifests try to merge in: without the permission,
+      Android itself blocks any network socket at runtime.
     -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application
         android:name=".TobiApplication"

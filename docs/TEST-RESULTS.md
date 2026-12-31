@@ -112,9 +112,18 @@ blurred / two-column / table images; native-text, multipage-scanned, mixed,
 
 ## 5. Security and privacy checks — PASSED
 
-- Android manifest audit: the only requested permission is `CAMERA`
-  (`grep uses-permission` over the shipped manifest). **No INTERNET
-  permission** — documents cannot leave the device.
+- Android manifest audit of the SHIPPED APK (`aapt dump badging`):
+
+  ```
+  package: name='com.lightworldtech.tobiassistant' versionCode='1' versionName='0.1.0'
+  uses-permission: name='android.permission.CAMERA'
+  ```
+
+  That is the entire permission list (plus AndroidX's harmless auto-generated
+  dynamic-receiver permission). **No INTERNET and no ACCESS_NETWORK_STATE** —
+  ML Kit's transitive Play-Services manifests try to merge both in, and the
+  app manifest explicitly strips them with `tools:node="remove"`, so Android
+  blocks any network socket at runtime. Documents cannot leave the device.
 - Release APK signing verified with `keytool -printcert -jarfile` (see
   SHA256SUMS.txt section for the certificate subject).
 - Windows app: no network APIs referenced; storage confined to
