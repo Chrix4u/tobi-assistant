@@ -288,6 +288,37 @@ public sealed class SearchablePdfBuilder
         EndPage();
     }
 
+    // ------------------------------------------------------- positioned pages
+    // Used by the regression-fixture generator (TA-001A §1) to build PDFs
+    // with exact layout: multi-column pages, tables, slide decks, and a
+    // deliberately broken text layer for the OCR-fallback tests.
+
+    public sealed record PositionedRun(string Text, float X, float YTop, float FontSize);
+
+    /// <summary>Measured advance width of text at a font size, in points.</summary>
+    public float MeasureText(string text, float fontSize)
+    {
+        var mapped = Map(text);
+        return WidthAt(mapped, fontSize);
+    }
+
+    /// <summary>Draws each run at its exact position on ONE page. No wrapping,
+    /// no margins — the fixture controls the geometry.</summary>
+    public void AddPositionedTextPage(IReadOnlyList<PositionedRun> runs, bool corruptToUnicode = false)
+    {
+        if (corruptToUnicode) _corruptToUnicode = true;
+        var ops = new StringBuilder();
+        foreach (var run in runs)
+        {
+            var mapped = Map(run.Text);
+            var baselineY = PdfLayoutMath.PageHeight - run.YTop - run.FontSize * 0.8f;
+            ops.Append("BT /F1 ").Append(Fmt(run.FontSize)).Append(" Tf ")
+               .Append(Fmt(run.X)).Append(' ').Append(Fmt(baselineY)).Append(" Td <")
+               .Append(mapped.Hex).Append("> Tj ET\n");
+        }
+        _pages.Add(new PageModel { IsImage = false, ContentOps = ops.ToString() });
+    }
+
     private void EmitInvisible(StringBuilder ops, float x, float y, float fontSize, MappedText mapped)
     {
         ops.Append("BT 3 Tr /F1 ").Append(Fmt(fontSize)).Append(" Tf ")
@@ -402,6 +433,11 @@ public sealed class SearchablePdfBuilder
         return output.ToArray();
     }
 
+    /// <summary>Fixture mode: every glyph is mapped to a private-use codepoint,
+    /// simulating a PDF whose ToUnicode map is broken (TA-001A §1: unreliable
+    /// text layers must be detected and re-read with OCR, never read aloud).</summary>
+    private bool _corruptToUnicode;
+
     private byte[] BuildToUnicodeStream()
     {
         var sb = new StringBuilder();
@@ -416,7 +452,8 @@ public sealed class SearchablePdfBuilder
             sb.Append($"{chunk.Count} beginbfchar\n");
             foreach (var (gid, cp) in chunk)
             {
-                sb.Append($"<{gid:X4}> <{Utf16BEHex(cp)}>\n");
+                var target = _corruptToUnicode ? 0xE000 + (cp & 0x0FFF) : cp;
+                sb.Append($"<{gid:X4}> <{Utf16BEHex(target)}>\n");
             }
             sb.Append("endbfchar\n");
         }

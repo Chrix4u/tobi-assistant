@@ -118,7 +118,6 @@
     <string name="share_subject">Tobi Assistant document</string>
 
     <!-- Errors / TTS -->
-    <string name="tts_init_failed">Text-to-speech could not start. Check that a speech engine is installed in system settings.</string>
     <string name="tts_ready">Speech ready</string>
     <string name="error_generic">Something went wrong. Please try again.</string>
     <string name="action_back">Back</string>
@@ -178,4 +177,101 @@
     <string name="help_privacy_body">Tobi Assistant has no internet permission at all: your documents physically cannot leave this phone. Recognition, reading, search and export all happen on the device. In Settings you can permanently delete one document or everything Tobi has stored; if any files fail to delete, Tobi tells you.</string>
     <string name="help_section_troubleshooting">Troubleshooting</string>
     <string name="help_troubleshooting_body">If a page recognizes poorly, retake the photo in better light or import a clearer copy. If speech does not start, check that a text-to-speech voice is installed (Settings has a shortcut) and that the voice works offline. Password-protected PDFs are refused with a clear message. For anything else, every error is spoken and shown on screen — nothing fails silently.</string>
+
+    <!-- TA-001A §2: Android TTS failure — mandatory corrections -->
+    <string name="tts_starting">The speech engine is still starting. Try again in a moment.</string>
+    <string name="tts_init_failed">The speech engine could not start. Open Settings, check the text-to-speech engine, and try again.</string>
+    <string name="tts_install_voice_data">This device has no installed voice data for reading. Use the button below to install a voice, then try again.</string>
+    <string name="tts_volume_muted">Media volume is muted. Press the volume up button, then press Read aloud again.</string>
+    <string name="tts_interrupted">Reading was interrupted by another app or a call. Your position is saved.</string>
+    <string name="tts_install_button">Install voice data</string>
+    <string name="tts_test_voice">Test voice</string>
+    <string name="tts_test_sentence">This is a test of the Tobi reading voice.</string>
+    <string name="tts_test_speaking">Speaking the test sentence…</string>
+    <string name="tts_test_ok">Test complete — the voice is working.</string>
+    <string name="tts_test_failed">The test failed. Check the engine, the installed voice data and the media volume below.</string>
+    <string name="tts_test_no_result">The test is still running or the engine gave no answer.</string>
+    <string name="tts_diag_title">Speech diagnostics</string>
+    <string name="tts_diag_engine">Engine: %1$s</string>
+    <string name="tts_diag_engine_none">Engine: none found</string>
+    <string name="tts_diag_language">Language: %1$s</string>
+    <string name="tts_diag_language_missing">voice data missing</string>
+    <string name="tts_diag_voice">Voice: %1$s (%2$s)</string>
+    <string name="tts_diag_voice_none">Voice: none selected</string>
+    <string name="tts_diag_unknown">unknown</string>
+    <string name="tts_diag_volume">Media volume: %1$d of %2$d</string>
+    <string name="reader_end_of_document">End of document.</string>
+
+    <!-- TA-001A §1: reprocessing, viewing modes, repaired pages -->
+    <string name="summary_repaired_pages">%1$d page(s) had an unreadable text layer and were re-read with character recognition.</string>
+    <string name="reprocess_title">Reprocess document</string>
+    <string name="reprocess_hint">Re-run extraction with the current reading engine; bookmarks and history are kept</string>
+    <string name="reprocess_running">Reprocessing document…</string>
+    <string name="reprocess_done">Document reprocessed. Bookmarks were moved to the nearest matching sentences.</string>
+    <string name="reprocess_no_original">This document has no stored original file, so it cannot be reprocessed.</string>
+    <string name="reprocess_failed">Reprocessing failed: %1$s</string>
+    <string name="view_mode_reading">Reading view</string>
+    <string name="view_mode_original">Original view</string>
+    <string name="original_view_zoom_in">Zoom in</string>
+    <string name="original_view_zoom_out">Zoom out</string>
+    <string name="original_view_zoom_reset">Reset zoom</string>
+    <string name="original_view_page_image">Original page image</string>
+
+    <!-- TA-001A §3: synchronized highlighting and automatic scrolling -->
+    <string name="reader_follow_reading">Follow reading</string>
+    <string name="reader_follow_reading_hint">Keep the sentence being spoken visible automatically</string>
+    <string name="reader_return_to_position">Return to current reading position</string>
+
+    <!-- TA-001A §4: redesigned screens -->
+    <string name="home_greeting">Welcome back</string>
+    <string name="home_continue_reading">Continue reading</string>
+    <string name="home_scan">Scan and read</string>
+    <string name="home_recent">Recent documents</string>
+    <string name="onboarding_welcome_title">Tobi Assistant reads your documents aloud</string>
+    <string name="onboarding_welcome_body">Import a PDF or photo, or photograph a page with the camera. Tobi extracts the text on this phone and reads it aloud — no internet needed, nothing ever leaves your device.</string>
+    <string name="onboarding_privacy_title">Private by design</string>
+    <string name="onboarding_privacy_body">Tobi has no internet permission at all. Recognition, reading, search and export all happen on the phone.</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_next">Next</string>
+    <string name="camera_take_photo_desc">Take a photo of the document page</string>
+    <string name="camera_read_pages">Read pages</string>
+    <string name="camera_read_pages_desc">Finish capturing and recognize all pages</string>
+
+    <!-- TA-001A §5: My Documents search, filtering and history -->
+    <string name="documents_search_hint">Search titles or text</string>
+    <string name="documents_filter">Filter</string>
+    <string name="documents_clear_filters">Clear filters</string>
+    <string name="documents_sort">Sort by</string>
+    <string name="documents_sort_title">Title</string>
+    <string name="documents_sort_newest">Newest</string>
+    <string name="documents_sort_oldest">Oldest</string>
+    <string name="documents_sort_recently_read">Recently read</string>
+    <string name="documents_filter_type">Type</string>
+    <string name="documents_filter_all">All</string>
+    <string name="documents_filter_pdfs">PDFs</string>
+    <string name="documents_filter_images">Images and scans</string>
+    <string name="documents_filter_status">Reading status</string>
+    <string name="documents_status_unread">Unread</string>
+    <string name="documents_status_in_progress">In progress</string>
+    <string name="documents_status_completed">Completed</string>
+    <string name="documents_filter_bookmarked">Bookmarked only</string>
+    <string name="documents_filter_imported">Imported</string>
+    <string name="documents_filter_opened">Last opened</string>
+    <string name="documents_filter_read">Read on date</string>
+    <string name="documents_date_any">Any time</string>
+    <string name="documents_results_count">%1$d document(s)</string>
+    <string name="documents_loading">Loading documents…</string>
+    <string name="documents_badge_pdf">PDF</string>
+    <string name="documents_badge_image">Image</string>
+    <string name="documents_badge_camera">Scan</string>
+
+    <!-- §1/§4 settings additions -->
+    <string name="settings_theme_high_contrast">High contrast</string>
+    <string name="settings_reading_view">Reading view</string>
+    <string name="settings_reading_font">Font family</string>
+    <string name="settings_font_default">Default</string>
+    <string name="settings_font_serif">Serif</string>
+    <string name="settings_font_mono">Monospace</string>
+    <string name="settings_reader_text_size">Reading text size</string>
+    <string name="settings_line_spacing">Line spacing</string>
 </resources>

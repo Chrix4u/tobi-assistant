@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +44,7 @@ import com.lightworldtech.tobiassistant.BuildConfig
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.data.repository.ThemeMode
+import com.lightworldtech.tobiassistant.ui.components.BigButton
 import com.lightworldtech.tobiassistant.ui.components.BigTextButton
 import com.lightworldtech.tobiassistant.ui.components.SettingsSection
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +66,31 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
 
     var statusMessage by remember { mutableStateOf("") }
+
+    // TA-001A §2: engine state is reactive so the voice list appears as soon
+    // as the engine finishes initializing (it can arrive AFTER first frame).
+    val speechState by app.speaker.state.collectAsStateWithLifecycle()
+    var diagRevision by remember { mutableStateOf(0) }
+    val voices = remember(speechState) { app.speaker.availableVoices() }
+    val diagnostics = remember(speechState, diagRevision) { app.speaker.diagnostics() }
+    var testStatus by remember { mutableStateOf<String?>(null) }
+
+    // Resolve the "speaking…" placeholder once the test utterance settles.
+    LaunchedEffect(testStatus) {
+        if (testStatus == context.getString(R.string.tts_test_speaking)) {
+            kotlinx.coroutines.delay(2500)
+            testStatus = when (app.speaker.lastTestResult) {
+                com.lightworldtech.tobiassistant.speech.TobiSpeaker.TestResult.Completed ->
+                    context.getString(R.string.tts_test_ok)
+                com.lightworldtech.tobiassistant.speech.TobiSpeaker.TestResult.Failed ->
+                    context.getString(R.string.tts_test_failed)
+                com.lightworldtech.tobiassistant.speech.TobiSpeaker.TestResult.Started ->
+                    context.getString(R.string.tts_test_no_result)
+                else -> context.getString(R.string.tts_test_no_result)
+            }
+            diagRevision++
+        }
+    }
 
     fun applySpeechViaPolicy() {
         val s = app.settings.settings.value
@@ -108,6 +137,21 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                         label = { Text(stringResource(R.string.settings_theme_dark)) }
                     )
                 }
+                // §4: high-contrast accessibility mode (black/white/yellow).
+                val contrastLabel = stringResource(R.string.settings_theme_high_contrast)
+                FilterChip(
+                    selected = settings.themeMode == ThemeMode.HIGH_CONTRAST,
+                    onClick = {
+                        app.settings.update {
+                            it.copy(
+                                themeMode =
+                                    if (it.themeMode == ThemeMode.HIGH_CONTRAST) ThemeMode.SYSTEM
+                                    else ThemeMode.HIGH_CONTRAST
+                            )
+                        }
+                    },
+                    label = { Text(contrastLabel) }
+                )
                 val sizeLabel = stringResource(R.string.settings_text_size)
                 Text(sizeLabel, style = MaterialTheme.typography.bodyLarge)
                 Slider(
@@ -119,6 +163,44 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.settings_text_size_value, (settings.fontScale * 100).toInt()),
                     style = MaterialTheme.typography.labelMedium
+                )
+            }
+
+            // §1: Accessible Reading View typography.
+            SettingsSection(stringResource(R.string.settings_reading_view)) {
+                Text(stringResource(R.string.settings_reading_font), style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = settings.readerFontFamily == "Default",
+                        onClick = { app.settings.update { it.copy(readerFontFamily = "Default") } },
+                        label = { Text(stringResource(R.string.settings_font_default)) }
+                    )
+                    FilterChip(
+                        selected = settings.readerFontFamily == "Serif",
+                        onClick = { app.settings.update { it.copy(readerFontFamily = "Serif") } },
+                        label = { Text(stringResource(R.string.settings_font_serif)) }
+                    )
+                    FilterChip(
+                        selected = settings.readerFontFamily == "Monospace",
+                        onClick = { app.settings.update { it.copy(readerFontFamily = "Monospace") } },
+                        label = { Text(stringResource(R.string.settings_font_mono)) }
+                    )
+                }
+                val readerSizeLabel = stringResource(R.string.settings_reader_text_size)
+                Text(readerSizeLabel, style = MaterialTheme.typography.bodyLarge)
+                Slider(
+                    value = settings.readerFontScale,
+                    onValueChange = { scale -> app.settings.update { it.copy(readerFontScale = scale) } },
+                    valueRange = 0.8f..2.5f,
+                    modifier = Modifier.semantics { contentDescription = readerSizeLabel }
+                )
+                val spacingLabel = stringResource(R.string.settings_line_spacing)
+                Text(spacingLabel, style = MaterialTheme.typography.bodyLarge)
+                Slider(
+                    value = settings.readerLineSpacing,
+                    onValueChange = { spacing -> app.settings.update { it.copy(readerLineSpacing = spacing) } },
+                    valueRange = 1.0f..2.0f,
+                    modifier = Modifier.semantics { contentDescription = spacingLabel }
                 )
             }
 
@@ -156,7 +238,6 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
 
                 // Offline voice policy (TA-001A P1-9): private document mode
                 // refuses network-dependent voices by default and says so.
-                val voices = remember { app.speaker.availableVoices() }
                 if (voices.isNotEmpty()) {
                     val voiceLabel = stringResource(R.string.settings_voice)
                     Text(voiceLabel, style = MaterialTheme.typography.bodyLarge)
@@ -265,6 +346,99 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                             }
                         }
                     }
+                )
+
+                // TA-001A §2: a WORKING Test Voice control with an accessible
+                // diagnostics panel, so "no audible speech" is diagnosable on
+                // the device without a computer.
+                BigButton(
+                    text = stringResource(R.string.tts_test_voice),
+                    description = stringResource(R.string.tts_test_voice),
+                    onClick = {
+                        val outcome = app.speaker.speakTest(
+                            context.getString(R.string.tts_test_sentence)
+                        )
+                        testStatus = when (outcome) {
+                            is com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechOutcome.Queued ->
+                                context.getString(R.string.tts_test_speaking)
+                            is com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechOutcome.Blocked ->
+                                when (outcome.reason) {
+                                    com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.NotInitialized ->
+                                        context.getString(R.string.tts_starting)
+                                    com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.EngineFailed ->
+                                        context.getString(R.string.tts_test_failed)
+                                    com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.LanguageData ->
+                                        context.getString(R.string.tts_install_voice_data)
+                                    com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.VolumeMuted ->
+                                        context.getString(R.string.tts_volume_muted)
+                                }
+                        }
+                        diagRevision++
+                    }
+                )
+                if (testStatus != null) {
+                    Text(
+                        testStatus!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (testStatus == context.getString(R.string.tts_test_ok))
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics {
+                            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                        }
+                    )
+                }
+
+                if (app.speaker.isLanguageMissing()) {
+                    Text(
+                        stringResource(R.string.tts_install_voice_data),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    BigTextButton(
+                        text = stringResource(R.string.tts_install_button),
+                        description = stringResource(R.string.tts_install_button),
+                        onClick = {
+                            try {
+                                app.speaker.installVoiceDataIntent()?.let {
+                                    context.startActivity(it)
+                                }
+                            } catch (_: Exception) {
+                            }
+                        }
+                    )
+                }
+
+                // Diagnostics: engine, language, voice, media volume.
+                Text(stringResource(R.string.tts_diag_title), style = MaterialTheme.typography.bodyLarge)
+                val diagText = buildString {
+                    appendLine(
+                        if (diagnostics.engineName == null) stringResource(R.string.tts_diag_engine_none)
+                        else stringResource(R.string.tts_diag_engine, diagnostics.engineName)
+                    )
+                    appendLine(
+                        stringResource(
+                            R.string.tts_diag_language,
+                            diagnostics.languageName ?: stringResource(R.string.tts_diag_unknown)
+                        ) + if (diagnostics.languageMissing) " — " + stringResource(R.string.tts_diag_language_missing) else ""
+                    )
+                    appendLine(
+                        if (diagnostics.voiceName == null) stringResource(R.string.tts_diag_voice_none)
+                        else stringResource(
+                            R.string.tts_diag_voice, diagnostics.voiceName,
+                            stringResource(
+                                if (diagnostics.voiceOffline == true) R.string.voice_offline
+                                else R.string.voice_network
+                            )
+                        )
+                    )
+                    append(
+                        stringResource(R.string.tts_diag_volume, diagnostics.mediaVolume, diagnostics.mediaVolumeMax)
+                    )
+                }
+                Text(
+                    diagText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

@@ -5,26 +5,69 @@ using Microsoft.Win32;
 using TobiAssistant.Windows.Services;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace TobiAssistant.Windows.Views;
 
 /// <summary>
-/// Home: three large labelled actions. Import runs on a background thread
-/// with spoken progress so a blind user always knows what is happening.
+/// Home (TA-001A §4 redesign): continue-reading card, action cards and the
+/// most recent documents. Import runs on a background thread with spoken
+/// progress so a blind user always knows what is happening.
 /// </summary>
 public partial class HomeView : UserControl
 {
     private readonly MainWindow _window;
     private readonly AppServices _services;
+    private long _continueDocumentId = -1;
 
     public HomeView(MainWindow window, AppServices services)
     {
         InitializeComponent();
         _window = window;
         _services = services;
+        LoadRecent();
         OpenDocumentButton.Focus();
+    }
+
+    private void LoadRecent()
+    {
+        var documents = _services.Library.ListDocuments();
+        var continueDoc = documents.FirstOrDefault(d => d.ReadingPosition >= 0 && !d.Completed)
+                          ?? documents.FirstOrDefault();
+        if (continueDoc != null)
+        {
+            _continueDocumentId = continueDoc.Id;
+            ContinueTitle.Text = continueDoc.Title;
+            var opened = DateTimeOffset.FromUnixTimeMilliseconds(continueDoc.LastOpenedMs).LocalDateTime;
+            ContinueDetail.Text = $"{continueDoc.PageCount} pages — {opened:MMMM d, yyyy} at {opened:h:mm tt}";
+        }
+        else
+        {
+            ContinueCard.Visibility = Visibility.Collapsed;
+        }
+
+        RecentList.Children.Clear();
+        var recent = documents.Take(5).ToList();
+        RecentHeader.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var document in recent)
+        {
+            var button = new Button
+            {
+                Style = (Style)Application.Current.Resources["Tobi.NavButton"],
+                Content = $"  {document.Title} — {document.PageCount} pages",
+                Tag = document.Id
+            };
+            System.Windows.Automation.AutomationProperties.SetHelpText(button, "Open this document");
+            button.Click += (_, _) => _window.ShowReader(document.Id);
+            RecentList.Children.Add(button);
+        }
+    }
+
+    private void Continue_Click(object sender, RoutedEventArgs e)
+    {
+        if (_continueDocumentId > 0) _window.ShowReader(_continueDocumentId);
     }
 
     private void OpenDocument_Click(object sender, RoutedEventArgs e)
@@ -77,10 +120,8 @@ public partial class HomeView : UserControl
     }
 
     private void MyDocuments_Click(object sender, RoutedEventArgs e) => _window.ShowDocuments();
-    private void Settings_Click(object sender, RoutedEventArgs e) => _window.ShowSettings();
-    private void Help_Click(object sender, RoutedEventArgs e) => _window.ShowHelp();
 
-    /// <summary>Localized per-page issue summary (P0-5/P0-6).</summary>
+    /// <summary>Localized per-page issue summary (P0-5/P0-6 + §1 repaired).</summary>
     internal static string SummaryNote(TobiAssistant.Core.ImportSummary summary)
     {
         var parts = new List<string>();
@@ -92,6 +133,8 @@ public partial class HomeView : UserControl
             parts.Add($"{summary.LowConfidencePages} page(s) may contain inaccurate text.");
         if (summary.HybridPages > 0)
             parts.Add($"{summary.HybridPages} page(s) also contained text in embedded images.");
+        if (summary.RepairedPages > 0)
+            parts.Add($"{summary.RepairedPages} page(s) had an unreadable text layer and were re-read with character recognition.");
         return string.Join(" ", parts);
     }
 

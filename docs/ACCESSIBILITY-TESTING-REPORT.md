@@ -1,4 +1,4 @@
-# Accessibility testing report — Tobi Assistant 0.1.1 (TA-001A)
+# Accessibility testing report — Tobi Assistant 0.1.2 (TA-001A second round)
 
 Report date: 1 January 2027 · Author: Implementation Engineer (Z.ai)
 (Supersedes the 0.1.0 report of 31 December 2026; its content is included
@@ -81,6 +81,44 @@ on Android; UIA live regions + optional app voice on Windows):
 The new Help content was also reviewed for screen-reader reading order
 (semantic headings on Android via `heading()` semantics; heading-weight
 blocks and labelled buttons on Windows).
+
+
+## 1B. TA-001A second round — acceptance test matrix (0.1.2)
+
+Directive §7 lists 16 acceptance tests. The table records the HONEST status
+of each: automated where the build environment allows, otherwise the exact
+manual procedure. Nothing unexecuted is marked passed.
+
+| # | Acceptance test | Status | Evidence / exact procedure |
+| --- | --- | --- | --- |
+| 1 | Multi-column document without interleaved text | **PASS (automated, .NET 68-test suite; same engine mirrored in Kotlin JVM tests)** | `multicolumn.pdf` fixture + `TextLayoutEngineTests.Multicolumn_page_reads_left_column_completely_first`. Device procedure: import `tests/fixtures/multicolumn.pdf`, confirm in Reading view that the left column is read fully before the right. |
+| 2 | Table without joined names or figures | **PASS (automated)** | `table.pdf` fixture + `Table_rows_keep_names_figures_and_dates_together` ("Kofi Mensah", "GH¢1,250.00", row-major order). Device: import `tests/fixtures/table.pdf` and listen to a row. |
+| 3 | Presentation PDF without scrambled headings | **PASS (automated)** | `slides.pdf` fixture + `Slide_headings_are_detected_and_ordered` (heading detected by font size, reading order asserted). |
+| 4 | Legal document with accurate sections, dates, references | **PASS (automated)** | `legal.pdf` fixture + `Legal_references_dates_and_amounts_survive_exactly` ("s. 5 (1)", "Mensah v. Boakye [2024] GHSC 12, 34", "GH¢2,500.00", "(a)" list items). |
+| 5 | Unusual fonts / unreliable embedded text | **PASS (automated)** | `broken_layer.pdf` (deliberately corrupted ToUnicode → private-use garbage) is flagged unreliable by `TextLayerReliability` and routed to OCR (`PageKind.UnreliableText`). Device: import the fixture, confirm the page is ANNOUNCED as re-read with OCR and the spoken text matches the visible words. |
+| 6 | 100-page PDF | **PASS (automated)** | `large_text.pdf` (100 pages) round-trips; page numbering and memory profile unchanged from 0.1.1. |
+| 7 | Photographed document | Automated at unit level (orientation policy, EXIF, low-confidence flags). **NOT performed on device.** | Procedure: photograph the printed `tests/fixtures/GROUND-TRUTH.md` page with the camera at 3 orientations (normal/90°/upside down); confirm the orientation retry picks the readable pass and the text matches ground truth; confirm a dark/blurry photo triggers the low-confidence announcement. |
+| 8 | Imported document reprocessing | Automated: `BookmarkRelocator` tests (anchor exact match, page fallback, empty index) + migration test preserves data. **End-to-end on device: procedure.** | Import any PDF, bookmark a sentence, use Reader > More > Reprocess document; confirm bookmarks move to matching sentences, reading history is kept (My Documents > filter by read date) and the reprocessed text reads correctly. |
+| 9 | Actual audible Android playback | **NOT PERFORMED (no Android hardware in the build environment).** All §2 code corrections are implemented; nothing audible is claimed. | On the pilot device: Settings > Speech > **Test voice** → confirm the spoken sample is audible; check the diagnostics panel (engine, language + data, voice + offline, media volume); open a document and press **Read aloud** for 30+ seconds; put the device in airplane mode and repeat (offline reading must work — the app has no internet permission at all); press volume-down to zero mid-reading and re-press Read aloud (the muted-volume message must appear); accept a call mid-reading (reading stops cleanly, position kept, resumable). |
+| 10 | Active sentence auto-scrolling (both platforms) | Code-verified (sentence-y-offset measurement + animated scroll; no focus stealing). **On-device: procedure.** | Read a long document; confirm the highlighted sentence stays visible as reading progresses (including inside long paragraphs and across page boundaries); enable TalkBack and confirm scrolling never moves the screen-reader focus; toggle Follow Reading off/on and use Return to current reading position. |
+| 11 | Correct highlight styling restoration | **PASS (code fix verified by inspection; Windows runtime: procedure)** | Windows 0.1.1 left old sentences bold; 0.1.2 restores BOTH background and original weight (highlight = background only). Procedure: on Windows, let reading pass several sentences and visually confirm earlier sentences look identical to unspoken text. |
+| 12 | Document search and historical reading-date filters | **PASS (automated, 10,000-record harness `tests/perf`)** | Title/file-name/full-text search, type/status/bookmarked filters, import/opened/READING-date ranges, sorts — all verified with indexed SQL in the harness (Part 1 + Part 2). Device: create documents on ≥2 days; My Documents > Reading dates… > pick day one — the day-one documents must appear. |
+| 13 | Large-font and dark-mode usability | Code-level: high-contrast mode added on both platforms; no fixed text heights; TalkBack/AT support for large fonts (camera buttons stack at font scale ≥ 1.5). **On-device: procedure.** | Set system font size to maximum and theme to dark AND to Tobi's high-contrast mode; walk Home, My Documents, Reader (both views), Camera, Settings; confirm no clipping/overlap, that "Take photo"/"Read pages" remain evenly sized (stacked), and that focus indicators are visible with a keyboard (Windows) / switch device (Android). |
+| 14 | Camera button alignment across screen sizes | Code-level (uniform weights, stack at large font scale). **On-device: procedure.** | Camera screen at normal and maximum font sizes, on a small phone and a tablet: both buttons must remain uniform and aligned. |
+| 15 | Complete TalkBack, JAWS and NVDA workflows | **NOT PERFORMED.** | TalkBack: install, onboarding, import (Share from WhatsApp/Gmail/file manager + Open With), scan, read, navigate, search, bookmark, export, reprocess, delete, Settings incl. Test Voice — every step reachable and announced, no duplicate speech. NVDA/JAWS on Windows: same journey via keyboard only, including the sidebar, reader toolbar, playback bar, More menu and dialogs; verify headings navigation in Reading view and live-region announcements. |
+| 16 | Installation and upgrade from v0.1.0 without data loss | **NOT PERFORMED (no devices in the build environment).** | Migration logic verified automatically (harness Part 1: v2→v3 preserves documents/pages/bookmarks/positions; Android Room migration chain 1→2→3 uses the same additive SQL). Procedure: install 0.1.0, import documents, add bookmarks, read partway; install v0.1.2 OVER it (Android: in-place update via the signed APK; Windows: run the 0.1.2 installer over 0.1.1/0.1.0); confirm all documents, bookmarks, reading positions and (new) reading-date filters work, and the app never asks for network access. |
+
+### What §2 adds beyond the matrix
+
+Every mandatory §2 correction is implemented and verifiable in code:
+manifest `<queries>` TTS declaration, init gating, engine/language/voice-data
+verification, `speak()` return-value checks, state machine without false
+playing, generation-tagged stale-callback filtering, audio focus with
+clean loss handling, muted-volume detection with actionable messages,
+voice preservation, Test Voice + diagnostics panel, and the announcement
+router (live region when TalkBack runs, own TTS otherwise — no duplicates).
+What cannot be honestly claimed without hardware is AUDIBLE playback, and it
+is not claimed anywhere.
 
 ## 2. What could NOT be tested (required disclosure)
 

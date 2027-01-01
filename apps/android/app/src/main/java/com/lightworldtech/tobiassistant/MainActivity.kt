@@ -42,7 +42,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle()
             TobiTheme(themeMode = settings.themeMode, fontScale = settings.fontScale) {
-                TobiApp(app)
+                // §4: first-run onboarding, shown once and skippable.
+                if (!settings.onboardingDone) {
+                    com.lightworldtech.tobiassistant.ui.onboarding.OnboardingScreen(app) { }
+                } else {
+                    TobiApp(app)
+                }
             }
         }
     }

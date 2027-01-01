@@ -4,31 +4,297 @@
              StartupUri="MainWindow.xaml">
     <Application.Resources>
 
-        <!-- Large, high-legibility base text style: the primary users are
-             blind or partially sighted, so default sizes are generous. -->
+        <!-- ============================================================
+             Tobi design system (TA-001A §4). Semantic palette keys are
+             populated by ThemeManager (Light / Dark / High-contrast) and
+             referenced everywhere with DynamicResource, so themes switch
+             instantly and system high-contrast is honoured automatically.
+             ============================================================ -->
+
+        <!-- Base text scale for high legibility (primary users are blind or
+             partially sighted); the user can raise it further in Settings. -->
+        <sys:Double x:Key="Tobi.BaseFontSize" xmlns:sys="clr-namespace:System;assembly=mscorlib">18</sys:Double>
+
+        <!-- Clearly visible keyboard focus indicator: a 3px accent rounded
+             rectangle placed just outside the control. -->
+        <Style x:Key="Tobi.FocusVisual" TargetType="Control">
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style TargetType="Control">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Control">
+                                    <Rectangle Margin="3" SnapsToDevicePixels="True"
+                                               StrokeThickness="3"
+                                               Stroke="{DynamicResource Tobi.Accent}"
+                                               RadiusX="8" RadiusY="8"/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- =========== buttons -->
         <Style TargetType="Button">
-            <Setter Property="FontSize" Value="20"/>
-            <Setter Property="Padding" Value="18,12"/>
-            <Setter Property="Margin" Value="0,6"/>
-            <Setter Property="MinHeight" Value="52"/>
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Padding" Value="18,10"/>
+            <Setter Property="Margin" Value="4,4"/>
+            <Setter Property="MinHeight" Value="44"/>
+            <Setter Property="MinWidth" Value="96"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource Tobi.SurfaceAlt}"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush"
+                                        Value="{DynamicResource Tobi.Primary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource Tobi.PrimarySoft}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush"
+                                        Value="{DynamicResource Tobi.Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style TargetType="TextBlock">
-            <Setter Property="FontSize" Value="18"/>
+
+        <!-- Primary (accent-filled) action -->
+        <Style x:Key="Tobi.ButtonPrimary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource Tobi.Primary}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.OnPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Primary}"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="MinWidth" Value="150"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource Tobi.PrimaryHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush"
+                                        Value="{DynamicResource Tobi.Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
+
+        <!-- Compact toolbar button (icon + short label) -->
+        <Style x:Key="Tobi.ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+        </Style>
+
+        <!-- Navigation item (sidebar) -->
+        <Style x:Key="Tobi.NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="Margin" Value="8,3"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource Tobi.SurfaceAlt}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource Tobi.SurfaceAlt}"/>
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush"
+                                        Value="{DynamicResource Tobi.Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- =========== inputs -->
         <Style TargetType="TextBox">
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
         </Style>
-        <Style TargetType="ListBox">
-            <Setter Property="FontSize" Value="18"/>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Margin" Value="8,6"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
         </Style>
+
         <Style TargetType="ComboBox">
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
         </Style>
-        <Style x:Key="BigPrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="FontSize" Value="24"/>
-            <Setter Property="MinHeight" Value="64"/>
+
+        <Style TargetType="Slider">
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Primary}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
         </Style>
+
+        <!-- =========== text -->
+        <Style TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <Style x:Key="Tobi.SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="2,16,2,8"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2"/>
+        </Style>
+
+        <Style x:Key="Tobi.Subtle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.TextSubtle}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- =========== cards -->
+        <Style x:Key="Tobi.Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="20,16"/>
+            <Setter Property="Margin" Value="0,6"/>
+        </Style>
+
+        <!-- =========== lists -->
+        <Style TargetType="ListBox">
+            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="12,10"/>
+                        <Setter Property="Margin" Value="2,2"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Chrome" CornerRadius="8"
+                                            Background="Transparent"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background"
+                                                    Value="{DynamicResource Tobi.SurfaceAlt}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background"
+                                                    Value="{DynamicResource Tobi.PrimarySoft}"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush"
+                                                    Value="{DynamicResource Tobi.Primary}"/>
+                                            <Setter TargetName="Chrome" Property="BorderThickness" Value="1"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush"
+                                                    Value="{DynamicResource Tobi.Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Reader paragraph (Accessible Reading View; scale/spacing from settings) -->
         <Style x:Key="ReaderText" TargetType="Paragraph">
             <Setter Property="FontSize" Value="22"/>
             <Setter Property="LineHeight" Value="34"/>

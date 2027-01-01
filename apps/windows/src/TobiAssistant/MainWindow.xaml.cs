@@ -1,5 +1,5 @@
+using System.Reflection;
 using System.Windows;
-using System.Windows.Media;
 using Microsoft.Win32;
 using TobiAssistant.Windows.Services;
 using TobiAssistant.Windows.Views;
@@ -7,19 +7,38 @@ using TobiAssistant.Windows.Views;
 namespace TobiAssistant.Windows;
 
 /// <summary>
-/// Shell window: hosts one view at a time (Home / Documents / Reader /
-/// Settings), the global spoken status region, and the light/dark palette.
+/// Shell window (TA-001A §4 redesign): sidebar navigation, the current view,
+/// and the global spoken status live region. Theme palettes live in the
+/// shared design system and are applied by ThemeManager.
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly AppServices _services;
+    private long _openDocumentId = -1;
+    private const string NoneSelected = "Home";
 
     public MainWindow()
     {
         InitializeComponent();
         _services = App.Services;
         ApplyTheme();
+        VersionLabel.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
         ShowHome();
+
+        // §4: first-run onboarding — shown once, spoken by the status flow.
+        if (!_services.Settings.Settings.OnboardingDone)
+        {
+            MessageBox.Show(this,
+                "Welcome to Tobi Assistant.\n\n" +
+                "Tobi reads printed and digital documents aloud, entirely on this computer. " +
+                "Import a PDF or photo with Open Document, and Tobi extracts the text and reads it with your Windows voices.\n\n" +
+                "Privacy by design: Tobi makes no network calls at all. Nothing you import can ever leave this PC.",
+                "Welcome to Tobi Assistant",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            _services.Settings.Save(s => s.OnboardingDone = true);
+            SetStatus("Welcome to Tobi Assistant. Press Alt+O to open your first document.");
+        }
 
         // TA-001A P1-10: one-time roaming -> local storage migration result.
         if (_services.StorageMigrationMessage is { } message)
@@ -37,59 +56,58 @@ public partial class MainWindow : Window
         }
     }
 
-    public void ShowHome() => Navigate(new HomeView(this, _services));
-    public void ShowDocuments() => Navigate(new DocumentsView(this, _services));
-    public void ShowSettings() => Navigate(new SettingsView(this, _services));
-    public void ShowHelp() => Navigate(new Views.HelpView(this, _services));
+    public void ShowHome() => Navigate(new HomeView(this, _services), NavHome);
+    public void ShowDocuments() => Navigate(new DocumentsView(this, _services), NavDocuments);
+    public void ShowSettings() => Navigate(new SettingsView(this, _services), NavSettings);
+    public void ShowHelp() => Navigate(new Views.HelpView(this, _services), NavHelp);
 
     public void ShowReader(long documentId)
     {
         _services.Speaker.StopReading();
-        Navigate(new ReaderView(this, _services, documentId));
+        _openDocumentId = documentId;
+        Navigate(new ReaderView(this, _services, documentId), NavReader);
     }
 
-    private void Navigate(System.Windows.Controls.Control view)
+    /// <summary>Called by the reader when its document closes (Back).</summary>
+    public void CloseReader()
     {
+        _openDocumentId = -1;
+        NavReader.IsEnabled = false;
+        ShowDocuments();
+    }
+
+    private void NavReader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_openDocumentId > 0) ShowReader(_openDocumentId);
+    }
+
+    private void Navigate(System.Windows.Controls.Control view, System.Windows.Controls.Button navButton)
+    {
+        NavReader.IsEnabled = _openDocumentId > 0;
+        foreach (var button in new[] { NavHome, NavDocuments, NavReader, NavHelp, NavSettings })
+            button.FontWeight = ReferenceEquals(button, navButton) ? FontWeights.Bold : FontWeights.Normal;
         NavHost.Content = view;
-        // Move keyboard focus into the view for screen-reader users.
+        // Move keyboard focus into the view for screen-reader users WITHOUT
+        // changing the sidebar selection announced earlier.
         view.Focus();
     }
 
-    /// <summary>Light/dark palette. Windows "dark mode" is detected via the
-    /// personalization registry key; High Contrast stays under Windows' own
-    /// control (colors come from the system when it is active).</summary>
+    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowHome();
+    private void NavDocuments_Click(object sender, RoutedEventArgs e) => ShowDocuments();
+    private void NavHelp_Click(object sender, RoutedEventArgs e) => ShowHelp();
+    private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+
+    /// <summary>Applies the design-system palette for the chosen theme and
+    /// honors Windows' own high-contrast mode automatically (§4).</summary>
     public void ApplyTheme()
     {
-        var theme = _services.Settings.Settings.Theme;
-        var dark = theme switch
-        {
-            ThemeMode.Light => false,
-            ThemeMode.Dark => true,
-            _ => IsSystemDarkMode()
-        };
-
-        Background = dark ? new SolidColorBrush(Color.FromRgb(0x10, 0x13, 0x18))
-                          : new SolidColorBrush(Colors.White);
-        Foreground = dark ? new SolidColorBrush(Color.FromRgb(0xE1, 0xE2, 0xE8))
-                          : new SolidColorBrush(Color.FromRgb(0x19, 0x1C, 0x20));
-        var barBrush = dark ? new SolidColorBrush(Color.FromRgb(0x16, 0x1A, 0x20))
-                            : new SolidColorBrush(Color.FromRgb(0xF0, 0xF2, 0xF5));
-        StatusBar.Background = barBrush;
-        StatusBar.Foreground = Foreground;
-    }
-
-    private static bool IsSystemDarkMode()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int value && value == 0;
-        }
-        catch
-        {
-            return false;
-        }
+        ThemeManager.Apply(
+            _services.Settings.Settings.Theme == ThemeMode.System
+                ? ThemeManager.EffectiveMode(_services.Settings.Settings)
+                : _services.Settings.Settings.Theme,
+            ThemeManager.SystemHighContrast);
+        Background = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["Tobi.Background"];
+        Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["Tobi.Text"];
     }
 
     private void MainWindow_OnClosing(object sender, System.ComponentModel.CancelEventArgs e)

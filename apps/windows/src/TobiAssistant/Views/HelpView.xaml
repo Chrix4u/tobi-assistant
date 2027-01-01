@@ -29,6 +29,18 @@
                 <TextBlock TextWrapping="Wrap" FontSize="18"
                            Text="Press Ctrl+F and type a word or phrase; results are listed with page numbers and Enter jumps to one. Bookmark (Alt+B) marks the current sentence; the bookmark list shows and deletes bookmarks."/>
 
+                <TextBlock Text="Two views of your document" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Reading view shows structured text with the spoken sentence highlighted. Original view shows the original page exactly as printed — zoom with the buttons or Ctrl+mouse wheel — and highlights the reading region when coordinates are available. Switch any time with the Reading view / Original view options in the toolbar; both views stay on the same page."/>
+
+                <TextBlock Text="Finding documents" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="My Documents searches titles, original file names AND the text inside every page. Filter by type (PDF or images/scans), reading status (unread, in progress, completed), bookmarks, and import, last-opened or READING dates. Sorting by title, newest, oldest and recently read is instant even on large libraries. Clear filters resets everything at once."/>
+
+                <TextBlock Text="Reprocessing a document" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="18"
+                           Text="Reprocess re-runs extraction with the current reading engine — for example after an update improves how columns, tables or broken text layers are handled. The document itself, your reading history and your bookmarks are preserved; bookmarks are moved to the nearest matching sentence and any that could only move to their page are reported."/>
+
                 <TextBlock Text="Exporting" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
                 <TextBlock TextWrapping="Wrap" FontSize="18"
                            Text="Export text or a searchable PDF from the toolbar. The searchable PDF keeps the original page image and adds invisible, selectable text underneath — it opens in any PDF reader. Ghanaian letters and special characters are preserved. Characters that cannot be embedded are transcribed and reported, never dropped silently. Share reveals the exported file in Explorer."/>
@@ -46,7 +58,7 @@
                            Text="If a page recognizes poorly, import a clearer copy. If speech does not start, check the installed voices in Settings. Password-protected PDFs are refused with a clear message. For anything else, every error is spoken and shown in the status bar — nothing fails silently."/>
 
                 <TextBlock TextWrapping="Wrap" FontSize="18" Opacity="0.7" Margin="0,20,0,0"
-                           Text="Tobi Assistant 0.1.1 — Lightworld Technologies Limited."/>
+                           Text="Tobi Assistant 0.1.2 — Lightworld Technologies Limited."/>
             </StackPanel>
         </ScrollViewer>
 

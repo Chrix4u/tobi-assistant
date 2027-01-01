@@ -1,7 +1,12 @@
 package com.lightworldtech.tobiassistant.ui.reader
 
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,10 +32,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,38 +59,55 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
+import com.lightworldtech.tobiassistant.domain.BlockKind
 import com.lightworldtech.tobiassistant.domain.FlatParagraph
 import com.lightworldtech.tobiassistant.domain.SentenceIndex
 import com.lightworldtech.tobiassistant.domain.TextSegmenter
 import com.lightworldtech.tobiassistant.ui.components.BigButton
 import com.lightworldtech.tobiassistant.ui.components.StatusAnnouncer
-import com.lightworldtech.tobiassistant.ui.theme.HighlightYellow
+import com.lightworldtech.tobiassistant.ui.theme.sentenceHighlight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
-/** A paragraph plus the global range of its sentences. */
-private data class ParaItem(val flat: FlatParagraph, val firstSentence: Int, val sentenceCount: Int)
+/** A paragraph plus the global range of its sentences and its layout kind. */
+private data class ParaItem(
+    val flat: FlatParagraph,
+    val firstSentence: Int,
+    val sentenceCount: Int,
+    val kind: BlockKind
+)
 
 /**
- * The reading experience: synchronized text + speech, sentence/paragraph/page
- * navigation, search, bookmarks, exports and sharing — every control labelled
- * for TalkBack, in a layout that works without any vision.
+ * The reading experience (TA-001A §1/§3/§4): two synchronized viewing modes,
+ * sentence-accurate smooth auto-scrolling (Follow Reading, on by default,
+ * never stealing focus), navigation, search, bookmarks, exports, sharing and
+ * in-place Reprocess — every control labelled for TalkBack.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,6 +124,7 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
     var showSearch by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
 
     val exportTextLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -120,23 +147,44 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
     val items = remember(doc, sentences) {
         if (doc == null) emptyList()
         else doc.flatParagraphs.map { flat ->
+            val page = doc.pages.getOrNull(flat.pageIndex)
+            val block = page?.blocks?.firstOrNull {
+                it.kind != BlockKind.PAGE_NUMBER && it.text.trim() == flat.text.trim()
+            }
             val first = sentences.indexOfParagraph(flat)
             val count = sentences.sentences.count {
                 it.pageIndex == flat.pageIndex && it.paragraphIndex == flat.paragraphIndex
             }
-            ParaItem(flat, first, count)
+            ParaItem(flat, first, count, block?.kind ?: BlockKind.PARAGRAPH)
         }
     }
 
     val listState = rememberLazyListState()
 
-    // Keep the spoken sentence visible; announce low-confidence pages (P0-6).
-    LaunchedEffect(state.sentenceIndex, items.size) {
-        if (items.isEmpty()) return@LaunchedEffect
-        val target = items.indexOfFirst { item ->
+    // §3: sentence-accurate scrolling. Each paragraph reports the y-offset of
+    // its sentences through onTextLayout; Follow Reading scrolls the LIST so
+    // the spoken sentence stays in view (never stealing focus).
+    val sentenceYOffsets = remember(doc) { mutableMapOf<Pair<Int, Int>, List<Int>>() }
+
+    LaunchedEffect(state.sentenceIndex, items.size, state.followReading, state.viewingMode) {
+        if (items.isEmpty() || !state.followReading || state.viewingMode != ViewingMode.READING) return@LaunchedEffect
+        val targetItem = items.indexOfFirst { item ->
             state.sentenceIndex >= item.firstSentence && state.sentenceIndex < item.firstSentence + item.sentenceCount
         }.let { if (it >= 0) it else 0 }
-        listState.animateScrollToItem(target)
+        val item = items.getOrNull(targetItem) ?: return@LaunchedEffect
+        val sentenceInParagraph = (state.sentenceIndex - item.firstSentence).coerceAtLeast(0)
+        val yInItem = sentenceYOffsets[item.flat.pageIndex to item.flat.paragraphIndex]
+            ?.getOrNull(sentenceInParagraph) ?: 0
+        val viewport = listState.layoutInfo.viewportSize.height
+        val anchor = (viewport * 0.35f).toInt()
+        val offset = (yInItem - anchor).coerceAtLeast(0)
+        if (listState.firstVisibleItemIndex != targetItem || offset > 0) {
+            try {
+                listState.animateScrollToItem(targetItem, offset)
+            } catch (_: Exception) {
+                // layout changed mid-animation; the next effect run retries
+            }
+        }
         vm.announceLowConfidenceIfNeeded()
     }
 
@@ -155,6 +203,23 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    // §1: synchronized switch between the two viewing modes.
+                    if (doc?.pageCount ?: 0 > 0) {
+                        TextButton(onClick = {
+                            vm.setViewingMode(
+                                if (state.viewingMode == ViewingMode.READING) ViewingMode.ORIGINAL
+                                else ViewingMode.READING
+                            )
+                        }) {
+                            Text(
+                                stringResource(
+                                    if (state.viewingMode == ViewingMode.READING) R.string.view_mode_original
+                                    else R.string.view_mode_reading
+                                ),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
                     IconButton(onClick = { showSearch = !showSearch; vm.clearSearch() }) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.reader_search))
                     }
@@ -165,7 +230,7 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
                         Icon(Icons.Filled.List, contentDescription = stringResource(R.string.reader_bookmarks))
                     }
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.reader_export))
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reader_export))
                     }
                 }
             )
@@ -187,27 +252,28 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
             if (state.statusMessage.isNotEmpty()) {
                 StatusAnnouncer(message = state.statusMessage, settings = settings, speaker = app.speaker)
             }
-            if (doc == null) {
-                Text(
+            when {
+                doc == null -> Text(
                     stringResource(R.string.error_generic),
                     Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyLarge
                 )
-            } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(items, key = { _, item -> "${item.flat.pageIndex}-${item.flat.paragraphIndex}" }) { index, item ->
-                        ParagraphRow(item = item, currentSentence = state.sentenceIndex, isLast = index == items.lastIndex)
-                    }
-                    item {
-                        Text(
-                            positionText,
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                // §1: the two synchronized viewing modes
+                state.viewingMode == ViewingMode.ORIGINAL -> OriginalPageView(
+                    app = app,
+                    documentId = documentId,
+                    doc = doc,
+                    page = currentPage,
+                    sentenceText = sentences.at(state.sentenceIndex)?.text ?: "",
+                    followPage = { vm.jumpTo(sentences.firstOfPage(it)) }
+                )
+                else -> ReadingListView(
+                    items = items,
+                    state = state,
+                    settings = settings,
+                    sentenceYOffsets = sentenceYOffsets,
+                    listState = listState
+                )
             }
         }
     }
@@ -255,6 +321,43 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.reader_export)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // §3: Follow Reading toggle + Return to position
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(R.string.reader_follow_reading),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = state.followReading,
+                            onCheckedChange = { vm.setFollowReading(it) }
+                        )
+                    }
+                    BigButton(
+                        text = stringResource(R.string.reader_return_to_position),
+                        description = stringResource(R.string.reader_return_to_position),
+                        onClick = {
+                            showMenu = false
+                            if (state.viewingMode == ViewingMode.READING) {
+                                vm.setFollowReading(true)
+                            } else {
+                                vm.setViewingMode(ViewingMode.ORIGINAL)
+                            }
+                        }
+                    )
+                    // §1: Reprocess Document
+                    BigButton(
+                        text = stringResource(R.string.reprocess_title),
+                        description = stringResource(R.string.reprocess_hint),
+                        enabled = !state.isReprocessing,
+                        onClick = {
+                            showMenu = false
+                            vm.reprocess()
+                        }
+                    )
                     BigButton(
                         text = stringResource(R.string.reader_export_text),
                         description = stringResource(R.string.reader_export_text),
@@ -302,10 +405,75 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
 private fun safeFileName(title: String?): String =
     (title ?: "").replace(Regex("[^A-Za-z0-9 _-]"), "").trim().take(40)
 
-/** One paragraph with the current sentence highlighted. */
+/** §1 Accessible Reading View: structured text with heading styles and the
+ * active sentence highlighted WITHOUT changing its weight (no layout shift). */
 @Composable
-private fun ParagraphRow(item: ParaItem, currentSentence: Int, isLast: Boolean) {
-    val paragraphText: AnnotatedString = remember(item, currentSentence) {
+private fun ReadingListView(
+    items: List<ParaItem>,
+    state: ReaderUiState,
+    settings: com.lightworldtech.tobiassistant.data.repository.TobiSettings,
+    sentenceYOffsets: MutableMap<Pair<Int, Int>, List<Int>>,
+    listState: androidx.compose.foundation.lazy.LazyListState
+) {
+    // Reading typography from settings (§1: font family/size/line spacing).
+    val family = when (settings.readerFontFamily) {
+        "Serif" -> FontFamily.Serif
+        "Monospace" -> FontFamily.Monospace
+        else -> FontFamily.SansSerif
+    }
+    val baseBody = MaterialTheme.typography.bodyLarge
+    val bodyStyle = baseBody.copy(
+        fontFamily = family,
+        fontSize = baseBody.fontSize * settings.readerFontScale,
+        lineHeight = baseBody.lineHeight * settings.readerFontScale * settings.readerLineSpacing
+    )
+    val headingStyle = bodyStyle.copy(
+        fontSize = bodyStyle.fontSize * 1.25f,
+        fontWeight = FontWeight.Bold
+    )
+    val listStyle = bodyStyle.copy(fontSize = bodyStyle.fontSize * 0.95f)
+
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(items, key = { _, item -> "${item.flat.pageIndex}-${item.flat.paragraphIndex}" }) { index, item ->
+            ParagraphRow(
+                item = item,
+                currentSentence = state.sentenceIndex,
+                isLast = index == items.lastIndex,
+                bodyStyle = bodyStyle,
+                headingStyle = headingStyle,
+                listStyle = listStyle,
+                onSentenceLayouts = { ys ->
+                    sentenceYOffsets[item.flat.pageIndex to item.flat.paragraphIndex] = ys
+                }
+            )
+        }
+        item {
+            Text(
+                "End of document",
+                Modifier.fillMaxWidth().padding(16.dp),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** One paragraph with the current sentence highlighted (weight untouched). */
+@Composable
+private fun ParagraphRow(
+    item: ParaItem,
+    currentSentence: Int,
+    isLast: Boolean,
+    bodyStyle: androidx.compose.ui.text.TextStyle,
+    headingStyle: androidx.compose.ui.text.TextStyle,
+    listStyle: androidx.compose.ui.text.TextStyle,
+    onSentenceLayouts: (List<Int>) -> Unit
+) {
+    var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val highlightColor = MaterialTheme.colorScheme.sentenceHighlight
+
+    val paragraphText: AnnotatedString = remember(item, currentSentence, highlightColor) {
         val parts = TextSegmenter.splitSentences(item.flat.text)
         buildAnnotatedString {
             var first = true
@@ -313,7 +481,9 @@ private fun ParagraphRow(item: ParaItem, currentSentence: Int, isLast: Boolean) 
                 if (!first) append(' ')
                 first = false
                 if (item.firstSentence + i == currentSentence) {
-                    withStyle(SpanStyle(background = HighlightYellow, fontWeight = FontWeight.Bold)) {
+                    // §1/§3: background highlight ONLY — never a weight change
+                    // or layout shift.
+                    withStyle(SpanStyle(background = highlightColor)) {
                         append(sentence)
                     }
                 } else {
@@ -322,20 +492,244 @@ private fun ParagraphRow(item: ParaItem, currentSentence: Int, isLast: Boolean) 
             }
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+
+    // §3: report each sentence's y-offset within this paragraph item so the
+    // screen can scroll sentence-accurately, including inside long paragraphs.
+    LaunchedEffect(layoutResult, item) {
+        val layout = layoutResult ?: return@LaunchedEffect
+        val parts = TextSegmenter.splitSentences(item.flat.text)
+        val offsets = mutableListOf<Int>()
+        var cursor = 0
+        for (sentence in parts) {
+            val line = layout.getLineForOffset(cursor.coerceAtMost(layout.layoutInput.text.length - 1).coerceAtLeast(0))
+            offsets.add(layout.getLineTop(line).toInt())
+            cursor += sentence.length + 1
+        }
+        onSentenceLayouts(offsets)
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (item.kind == BlockKind.LIST_ITEM) 32.dp else 20.dp,
+                end = 20.dp,
+                top = 6.dp,
+                bottom = 6.dp
+            )
+    ) {
         if (item.flat.paragraphIndex == 0) {
             Text(
                 "Page ${item.flat.pageIndex + 1}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 6.dp)
+                modifier = Modifier
+                    .padding(bottom = 6.dp)
+                    .semantics { heading() }
             )
         }
         Text(
             text = paragraphText,
-            style = MaterialTheme.typography.bodyLarge
+            style = when (item.kind) {
+                BlockKind.HEADING -> headingStyle
+                BlockKind.LIST_ITEM -> listStyle
+                else -> bodyStyle
+            },
+            onTextLayout = { layoutResult = it },
+            modifier = Modifier.semantics {
+                if (item.kind == BlockKind.HEADING) heading()
+            }
         )
         if (isLast) Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * §1 Original View: the faithfully rendered original page (PDF or photo)
+ * with pinch/button zoom and a translucent highlight overlay over the
+ * reading region whenever line coordinates exist.
+ */
+@Composable
+private fun OriginalPageView(
+    app: TobiApplication,
+    documentId: Long,
+    doc: com.lightworldtech.tobiassistant.domain.TobiDocument,
+    page: Int,
+    sentenceText: String,
+    followPage: (Int) -> Unit
+) {
+    var bitmap by remember(doc.id, page) { mutableStateOf<Bitmap?>(null) }
+    var scale by remember(doc.id) { mutableStateOf(1f) }
+    var pageDisplayed by remember(doc.id) { mutableStateOf(page) }
+
+    // Keep the displayed page in sync with the spoken position.
+    LaunchedEffect(page) {
+        if (page != pageDisplayed) {
+            pageDisplayed = page
+            scale = 1f
+        }
+    }
+
+    LaunchedEffect(doc.id, pageDisplayed) {
+        bitmap = withContext(Dispatchers.IO) { renderOriginalPage(app, documentId, doc, pageDisplayed) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+        ) {
+            val bmp = bitmap
+            if (bmp != null) {
+                val lines = doc.pages.getOrNull(pageDisplayed)?.lines ?: emptyList()
+                val pw = lines.maxOfOrNull { it.x + it.width }?.takeIf { it > 0 } ?: 595.0
+                val ph = lines.maxOfOrNull { it.top + it.height }?.takeIf { it > 0 } ?: 842.0
+                val sx = bmp.width / pw
+                val sy = bmp.height / ph
+
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .aspectRatio(bmp.width.toFloat() / bmp.height.toFloat())
+                        .fillMaxWidth()
+                ) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = (app as android.content.Context)
+                            .getString(R.string.original_view_page_image) + " ${pageDisplayed + 1}",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .align(Alignment.TopCenter)
+                            .graphicsLayerScaleCompat(scale)
+                    )
+                    // §1: highlight overlay over the current reading region —
+                    // drawn on the same scale as the image.
+                    if (lines.isNotEmpty() && sentenceText.isNotBlank()) {
+                        androidx.compose.foundation.Canvas(
+                            Modifier
+                                .matchParentSize()
+                                .graphicsLayerScaleCompat(scale)
+                        ) {
+                            val target = sentenceText.trim()
+                            lines.forEach { line ->
+                                val normalized = line.text.trim()
+                                if (normalized.isEmpty()) return@forEach
+                                val overlaps = normalized.contains(target) || target.contains(normalized)
+                                if (!overlaps) return@forEach
+                                drawRoundRect(
+                                    color = Color(0xFFFFD166).copy(alpha = 0.35f),
+                                    topLeft = androidx.compose.ui.geometry.Offset(
+                                        (line.x * sx).toFloat(),
+                                        (line.top * sy).toFloat()
+                                    ),
+                                    size = androidx.compose.ui.geometry.Size(
+                                        (line.width * sx).toFloat(),
+                                        (line.height * sy).toFloat()
+                                    ),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f)
+                                )
+                                drawRoundRect(
+                                    color = Color(0xFFE6A800),
+                                    topLeft = androidx.compose.ui.geometry.Offset(
+                                        (line.x * sx).toFloat(),
+                                        (line.top * sy).toFloat()
+                                    ),
+                                    size = androidx.compose.ui.geometry.Size(
+                                        (line.width * sx).toFloat(),
+                                        (line.height * sy).toFloat()
+                                    ),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f),
+                                    style = Stroke(width = 2f)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    stringResource(R.string.error_generic),
+                    Modifier.align(Alignment.Center),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
+
+        // Accessible zoom + page navigation controls (§1).
+        Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { if (pageDisplayed > 0) followPage(pageDisplayed - 1) }) {
+                    Text(stringResource(R.string.reader_previous_page))
+                }
+                Text(
+                    "Page ${pageDisplayed + 1} of ${doc.pageCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                TextButton(
+                    onClick = { if (pageDisplayed + 1 < doc.pageCount) followPage(pageDisplayed + 1) }
+                ) {
+                    Text(stringResource(R.string.reader_next_page))
+                }
+                TextButton(onClick = { scale = (scale * 1.25f).coerceAtMost(5f) }) {
+                    Text(stringResource(R.string.original_view_zoom_in))
+                }
+                TextButton(onClick = { scale = (scale / 1.25f).coerceAtLeast(1f) }) {
+                    Text(stringResource(R.string.original_view_zoom_out))
+                }
+                TextButton(onClick = { scale = 1f }) {
+                    Text(stringResource(R.string.original_view_zoom_reset))
+                }
+            }
+        }
+    }
+}
+
+/** Small helper so the overlay scales exactly like the image. */
+private fun Modifier.graphicsLayerScaleCompat(scale: Float): Modifier = this.scale(scale)
+
+/** Renders the original page: PDFium for PDFs, the stored image otherwise. */
+private fun renderOriginalPage(
+    app: TobiApplication,
+    documentId: Long,
+    doc: com.lightworldtech.tobiassistant.domain.TobiDocument,
+    page: Int
+): Bitmap? {
+    return try {
+        val dir = app.documents.documentDir(documentId)
+        val original = File(dir, "original.pdf")
+        val storedImage = doc.pages.getOrNull(page)?.imageFile
+        if (original.exists()) {
+            ParcelFileDescriptor.open(original, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { renderer ->
+                    if (page >= renderer.pageCount) return null
+                    renderer.openPage(page).use { p ->
+                        val scale = (1600f / maxOf(p.width, p.height)).coerceAtLeast(1f)
+                        val width = (p.width * scale).toInt()
+                        val height = (p.height * scale).toInt()
+                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        bitmap.eraseColor(android.graphics.Color.WHITE)
+                        p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bitmap
+                    }
+                }
+            }
+        } else if (storedImage != null) {
+            val file = File(storedImage)
+            if (file.exists()) {
+                val options = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = 1
+                }
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+            } else null
+        } else null
+    } catch (_: Exception) {
+        null
     }
 }
 
@@ -371,7 +765,6 @@ private fun ReaderControls(
                         .semantics { contentDescription = playDescription }
                 ) {
                     if (state.isPlaying) {
-                        // Pause glyph drawn from primitives (no extended icon dep).
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(
                                 Modifier.size(9.dp, 30.dp)

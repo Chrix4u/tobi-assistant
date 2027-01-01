@@ -233,21 +233,48 @@ fun CameraScreen(app: TobiApplication, onDone: (Long) -> Unit, onCancelled: () -
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton(
-                        text = stringResource(R.string.camera_take_photo),
-                        description = stringResource(R.string.camera_take_photo),
-                        onClick = { takePhoto() },
-                        modifier = Modifier.weight(1f),
-                        enabled = hasPermission && !processing
-                    )
-                    BigButton(
-                        text = stringResource(R.string.camera_done),
-                        description = stringResource(R.string.camera_done),
-                        onClick = { finishAndRecognize() },
-                        modifier = Modifier.weight(1f),
-                        enabled = hasPermission && pageCount > 0 && !processing
-                    )
+                // §4: two concise labelled buttons ("Take photo" / "Read
+                // pages") with UNIFORM dimensions. At very large accessibility
+                // font sizes the row STACKS instead of clipping text — the
+                // buttons keep equal, readable sizes in both layouts.
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                if (fontScale >= 1.5f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigButton(
+                            text = stringResource(R.string.camera_take_photo),
+                            description = stringResource(R.string.camera_take_photo_desc),
+                            onClick = { takePhoto() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = hasPermission && !processing
+                        )
+                        BigButton(
+                            text = stringResource(R.string.camera_read_pages),
+                            description = stringResource(R.string.camera_read_pages_desc),
+                            onClick = { finishAndRecognize() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = hasPermission && pageCount > 0 && !processing
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BigButton(
+                            text = stringResource(R.string.camera_take_photo),
+                            description = stringResource(R.string.camera_take_photo_desc),
+                            onClick = { takePhoto() },
+                            modifier = Modifier.weight(1f),
+                            enabled = hasPermission && !processing
+                        )
+                        BigButton(
+                            text = stringResource(R.string.camera_read_pages),
+                            description = stringResource(R.string.camera_read_pages_desc),
+                            onClick = { finishAndRecognize() },
+                            modifier = Modifier.weight(1f),
+                            enabled = hasPermission && pageCount > 0 && !processing
+                        )
+                    }
                 }
                 if (processing) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

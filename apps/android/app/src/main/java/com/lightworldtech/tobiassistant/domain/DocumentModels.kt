@@ -31,12 +31,38 @@ data class TobiPage(
     /** Page image width/height in pixels, when an image exists. */
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
-    /** OCR layout (line boxes) as JSON, when the page came from OCR. */
+    /** Layout (line boxes) as JSON — v2 for layout-engine pages, legacy array
+     * for older OCR rows. */
     val layoutJson: String? = null,
     /** True when the page text came from an OCR engine rather than native PDF text. */
     val fromOcr: Boolean = false,
     /** True when recognition confidence was low on this page (TA-001A P0-6). */
-    val lowConfidence: Boolean = false
+    val lowConfidence: Boolean = false,
+    /** TA-001A §1: the raw native text layer, preserved verbatim (line-faithful)
+     * even when it was unreliable and the page was re-read with OCR. */
+    val rawText: String? = null,
+    /** Reconstructed blocks (heading/paragraph/list) when the layout engine ran. */
+    val blocks: List<PageBlock> = emptyList(),
+    /** Reconstructed line boxes in PDF points (top-down), for original-view
+     * highlighting. */
+    val lines: List<PageLineBox> = emptyList()
+)
+
+/** One reconstructed block on a page (TA-001A §1). */
+data class PageBlock(
+    val kind: BlockKind,
+    val text: String
+)
+
+/** One line box in PDF points, top-down origin, for highlight overlays. */
+data class PageLineBox(
+    val text: String,
+    val x: Double,
+    val top: Double,
+    val width: Double,
+    val height: Double,
+    val fontSize: Double,
+    val kind: LineKind
 )
 
 data class FlatParagraph(

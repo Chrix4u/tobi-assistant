@@ -20,6 +20,8 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Run Core tests
         run: dotnet test core/dotnet/TobiAssistant.Core.Tests/TobiAssistant.Core.Tests.csproj -c Release --logger "trx"
+      - name: Verify schema migration and 10,000-record query performance (TA-001A §5)
+        run: dotnet run --project tests/perf -c Release
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

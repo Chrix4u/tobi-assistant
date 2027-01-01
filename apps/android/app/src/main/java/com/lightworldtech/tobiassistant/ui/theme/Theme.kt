@@ -13,36 +13,70 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.lightworldtech.tobiassistant.data.repository.ThemeMode
 
-private val TobiBlue = Color(0xFF1A56A0)
-private val TobiBlueDark = Color(0xFF0D2E5C)
-private val TobiYellow = Color(0xFFF5C211)
+/**
+ * Tobi design system (TA-001A §4): premium palettes for light and dark, plus
+ * a dedicated HIGH-CONTRAST scheme (black/white/yellow) for the accessibility
+ * mode. The palette mirrors the Windows design system so the product feels
+ * like one product across platforms.
+ */
+
+private val Primary = Color(0xFF2F6FED)
+private val PrimaryDark = Color(0xFF8FB1FF)
+private val AccentYellow = Color(0xFFFFD400)
 
 private val LightColors: ColorScheme = lightColorScheme(
-    primary = TobiBlue,
+    primary = Primary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD3E3FA),
-    onPrimaryContainer = TobiBlueDark,
+    primaryContainer = Color(0xFFE3EBFD),
+    onPrimaryContainer = Color(0xFF16286B),
     secondary = Color(0xFF545F70),
+    secondaryContainer = Color(0xFFEEF0F6),
     tertiary = Color(0xFF6B5778),
-    background = Color(0xFFFAFAF7),
+    background = Color(0xFFF6F7FB),
+    onBackground = Color(0xFF1B1E28),
     surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFE1E5EC),
-    onBackground = Color(0xFF191C20),
-    onSurface = Color(0xFF191C20)
+    onSurface = Color(0xFF1B1E28),
+    surfaceVariant = Color(0xFFEEF0F6),
+    onSurfaceVariant = Color(0xFF5A6172),
+    outline = Color(0xFFE2E6EF),
+    error = Color(0xFFC62828)
 )
 
 private val DarkColors: ColorScheme = darkColorScheme(
-    primary = Color(0xFFA8C8F5),
-    onPrimary = Color(0xFF0A2A55),
-    primaryContainer = TobiBlueDark,
-    onPrimaryContainer = Color(0xFFD3E3FA),
-    secondary = Color(0xFFBBC7DB),
+    primary = PrimaryDark,
+    onPrimary = Color(0xFF11182E),
+    primaryContainer = Color(0xFF242E4A),
+    onPrimaryContainer = Color(0xFFDCE6FF),
+    secondary = Color(0xFFA8AFBF),
+    secondaryContainer = Color(0xFF262A34),
     tertiary = Color(0xFFD6BEE4),
-    background = Color(0xFF101318),
-    surface = Color(0xFF161A20),
-    surfaceVariant = Color(0xFF43474E),
-    onBackground = Color(0xFFE1E2E8),
-    onSurface = Color(0xFFE1E2E8)
+    background = Color(0xFF14161C),
+    onBackground = Color(0xFFECEEF4),
+    surface = Color(0xFF1D2028),
+    onSurface = Color(0xFFECEEF4),
+    surfaceVariant = Color(0xFF262A34),
+    onSurfaceVariant = Color(0xFFA8AFBF),
+    outline = Color(0xFF343946),
+    error = Color(0xFFFF8A80)
+)
+
+/** §4 high-contrast accessibility mode: maximum contrast, no subtle greys. */
+private val HighContrastColors: ColorScheme = darkColorScheme(
+    primary = AccentYellow,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF332B00),
+    onPrimaryContainer = AccentYellow,
+    secondary = Color.White,
+    secondaryContainer = Color(0xFF111111),
+    tertiary = AccentYellow,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF111111),
+    onSurfaceVariant = Color(0xFFE0E0E0),
+    outline = Color.White,
+    error = Color(0xFFFF6B6B)
 )
 
 /** Extra-large, high-legibility type scaled by the user's font-size setting. */
@@ -60,8 +94,16 @@ fun tobiTypography(fontScale: Float): Typography {
     )
 }
 
-/** Highlight color for the sentence currently being spoken. */
-val HighlightYellow = TobiYellow
+/**
+ * Highlight color for the sentence currently being spoken. Theme-aware:
+ * a translucent yellow in light/dark, solid yellow with black text in
+ * high contrast. NEVER changes font weight (§1: no layout shift).
+ */
+val ColorScheme.sentenceHighlight: Color
+    get() = if (this == HighContrastColors) AccentYellow else Color(0xFFFFE182).copy(alpha = 0.9f)
+
+/** Legacy alias kept for existing call sites; prefer sentenceHighlight. */
+val HighlightYellow = Color(0xFFF5C211)
 
 @Composable
 fun TobiTheme(
@@ -69,13 +111,14 @@ fun TobiTheme(
     fontScale: Float,
     content: @Composable () -> Unit
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+    val scheme = when (themeMode) {
+        ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColors else LightColors
+        ThemeMode.LIGHT -> LightColors
+        ThemeMode.DARK -> DarkColors
+        ThemeMode.HIGH_CONTRAST -> HighContrastColors
     }
     MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = scheme,
         typography = tobiTypography(fontScale),
         content = content
     )

@@ -91,8 +91,124 @@ File.WriteAllBytes(Path.Combine(fixturesDir, "empty.pdf"), Array.Empty<byte>());
 File.WriteAllBytes(Path.Combine(fixturesDir, "corrupt.pdf"),
     Encoding.ASCII.GetBytes("%PDF-1.4\nthis file is deliberately truncated"));
 
+// ------------------------------------------------- TA-001A §1 layout fixtures
+// Multi-column journal page: full-width title, then two text columns.
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>();
+    runs.Add(new("JOURNAL OF SYNTHETIC ACCESSIBILITY RESEARCH", 60, 60, 16));
+    runs.Add(new("Column Reconstruction and Screen Readers", 60, 85, 11));
+    var left = new[]
+    {
+        "This journal page has two text",
+        "columns side by side, like a law",
+        "report. Reading must finish the",
+        "left column completely before",
+        "the right column starts, so",
+        "sentences never interleave",
+        "across the gutter."
+    };
+    var right = new[]
+    {
+        "The right column holds different",
+        "content. If reconstruction mixed",
+        "the columns line by line, the",
+        "sentences would be unreadable",
+        "and the reading order wrong.",
+        "Regression tests assert that",
+        "the left column precedes this."
+    };
+    for (var i = 0; i < left.Length; i++)
+        runs.Add(new(left[i], 60, 130 + i * 16, 11));
+    for (var i = 0; i < right.Length; i++)
+        runs.Add(new(right[i], 320, 130 + i * 16, 11));
+    builder.AddPositionedTextPage(runs);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "multicolumn.pdf"), builder.Build());
+}
+
+// Table page: aligned cells with names, amounts and dates.
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>();
+    var headerY = 90f;
+    runs.Add(new("PAYMENT SCHEDULE (SYNTHETIC)", 60, 60, 14));
+    string[][] rows =
+    {
+        new[] { "Name", "Amount", "Date" },
+        new[] { "Kofi Mensah", "GH\u00A21,250.00", "12 March 2024" },
+        new[] { "Ama Boakye", "GH\u00A2980.50", "3 April 2024" },
+        new[] { "Kwame Owusu", "GH\u00A214,000.00", "27 June 2024" },
+        new[] { "Abena Dartey", "GH\u00A2550.25", "15 August 2024" }
+    };
+    for (var r = 0; r < rows.Length; r++)
+    {
+        var y = headerY + 20 + r * 18;
+        runs.Add(new(rows[r][0], 60, y, 11));
+        runs.Add(new(rows[r][1], 250, y, 11));
+        runs.Add(new(rows[r][2], 380, y, 11));
+    }
+    builder.AddPositionedTextPage(runs);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "table.pdf"), builder.Build());
+}
+
+// Presentation slide: oversized heading, subtitle, bullets, corner note.
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>
+    {
+        new("Reading Technology for Everyone", 60, 70, 32),
+        new("Synthetic slide deck \u2014 layout regression", 60, 130, 16),
+        new("Large headings must not scramble into body text", 60, 190, 14),
+        new("Scattered blocks keep their reading order", 60, 220, 14),
+        new("Font sizes drive heading detection, not guesses", 60, 250, 14),
+        new("Presenter note: this slide is synthetic.", 350, 480, 10),
+        new("42", 280, 800, 9)
+    };
+    builder.AddPositionedTextPage(runs);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "slides.pdf"), builder.Build());
+}
+
+// Legal document: numbered clauses, dates, citations, amounts.
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>
+    {
+        new("REPUBLIC OF GHANA", 60, 60, 14),
+        new("SYNTHETIC CONTRACTS ACT SCENARIO", 60, 85, 12),
+        new("1. This agreement is made on 12 March 2024 between Kofi Mensah", 60, 120, 11),
+        new("and Ama Boakye of Accra.", 60, 136, 11),
+        new("2. The obligations are set out below.", 60, 160, 11),
+        new("2.1 The deposit of GH\u00A22,500.00 is payable within 14 days.", 60, 184, 11),
+        new("2.2 Interest accrues at 12.5 per cent per annum.", 60, 200, 11),
+        new("(a) each instalment falls due on the 5th of the month;", 60, 224, 11),
+        new("(b) late payment attracts a fee of GH\u00A250.00 per day.", 60, 240, 11),
+        new("3. Disputes are governed by s. 5 (1) of the Synthetic", 60, 264, 11),
+        new("Contracts Act, 2026 (Act 999), and by Mensah v. Boakye", 60, 280, 11),
+        new("[2024] GHSC 12, 34 on standard of proof.", 60, 296, 11),
+        new("4. Executed at Accra on 3 April 2024.", 60, 320, 11)
+    };
+    builder.AddPositionedTextPage(runs);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "legal.pdf"), builder.Build());
+}
+
+// Broken text layer: the ToUnicode map is corrupted to private-use
+// codepoints — extraction yields PUA garbage that must be detected and
+// re-read with OCR (TA-001A §1 acceptance test 5).
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>
+    {
+        new("This page LOOKS like text but its font map is broken.", 60, 90, 12),
+        new("Extraction produces private-use garbage instead of words.", 60, 116, 12),
+        new("The importer must detect this and fall back to OCR.", 60, 142, 12)
+    };
+    builder.AddPositionedTextPage(runs, corruptToUnicode: true);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "broken_layer.pdf"), builder.Build());
+}
+
 // ----------------------------------------------------------- verify round-trip
-foreach (var name in new[] { "native_text.pdf", "multipage_scanned.pdf", "mixed.pdf", "large_text.pdf" })
+foreach (var name in new[] { "native_text.pdf", "multipage_scanned.pdf", "mixed.pdf", "large_text.pdf",
+        "multicolumn.pdf", "table.pdf", "slides.pdf", "legal.pdf", "broken_layer.pdf" })
 {
     using var doc = UglyToad.PdfPig.PdfDocument.Open(Path.Combine(fixturesDir, name));
     Console.WriteLine($"{name}: {doc.NumberOfPages} pages, valid PDF");

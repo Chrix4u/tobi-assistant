@@ -5,8 +5,8 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Visual theme chosen by the user. */
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+/** Visual theme chosen by the user (§4: HIGH_CONTRAST accessibility mode). */
+enum class ThemeMode { SYSTEM, LIGHT, DARK, HIGH_CONTRAST }
 
 /** User settings, persisted locally in SharedPreferences (no account, no network). */
 data class TobiSettings(
@@ -18,7 +18,15 @@ data class TobiSettings(
     val speakStatusMessages: Boolean = true,
     /** Offline-capable voices only (TA-001A P1-9, default ON for private
      * document mode: speech must never silently require the network). */
-    val offlineVoicesOnly: Boolean = true
+    val offlineVoicesOnly: Boolean = true,
+    /** §1 Accessible Reading View: reader font family. */
+    val readerFontFamily: String = "Default",
+    /** §1: reader text scale (multiplies the global font scale). */
+    val readerFontScale: Float = 1.0f,
+    /** §1: reader line spacing multiplier. */
+    val readerLineSpacing: Float = 1.0f,
+    /** §4: first-run onboarding shown. */
+    val onboardingDone: Boolean = false
 )
 
 class SettingsRepository(context: Context) {
@@ -33,6 +41,7 @@ class SettingsRepository(context: Context) {
         val theme = when (prefs.getString(KEY_THEME, "system")) {
             "light" -> ThemeMode.LIGHT
             "dark" -> ThemeMode.DARK
+            "high_contrast" -> ThemeMode.HIGH_CONTRAST
             else -> ThemeMode.SYSTEM
         }
         return TobiSettings(
@@ -42,20 +51,31 @@ class SettingsRepository(context: Context) {
             pitch = prefs.getFloat(KEY_PITCH, 1.0f).coerceIn(0.5f, 2.0f),
             voiceName = prefs.getString(KEY_VOICE, null),
             speakStatusMessages = prefs.getBoolean(KEY_SPEAK_STATUS, true),
-            offlineVoicesOnly = prefs.getBoolean(KEY_OFFLINE_VOICES, true)
+            offlineVoicesOnly = prefs.getBoolean(KEY_OFFLINE_VOICES, true),
+            readerFontFamily = prefs.getString(KEY_READER_FONT, "Default") ?: "Default",
+            readerFontScale = prefs.getFloat(KEY_READER_SCALE, 1.0f).coerceIn(0.8f, 2.5f),
+            readerLineSpacing = prefs.getFloat(KEY_READER_SPACING, 1.0f).coerceIn(1.0f, 2.0f),
+            onboardingDone = prefs.getBoolean(KEY_ONBOARDING, false)
         )
     }
 
     fun update(transform: (TobiSettings) -> TobiSettings) {
         val next = transform(_settings.value)
         prefs.edit()
-            .putString(KEY_THEME, when (next.themeMode) { ThemeMode.LIGHT -> "light"; ThemeMode.DARK -> "dark"; ThemeMode.SYSTEM -> "system" })
+            .putString(KEY_THEME, when (next.themeMode) {
+                ThemeMode.LIGHT -> "light"; ThemeMode.DARK -> "dark"
+                ThemeMode.HIGH_CONTRAST -> "high_contrast"; ThemeMode.SYSTEM -> "system"
+            })
             .putFloat(KEY_FONT, next.fontScale)
             .putFloat(KEY_RATE, next.speechRate)
             .putFloat(KEY_PITCH, next.pitch)
             .putString(KEY_VOICE, next.voiceName)
             .putBoolean(KEY_SPEAK_STATUS, next.speakStatusMessages)
             .putBoolean(KEY_OFFLINE_VOICES, next.offlineVoicesOnly)
+            .putString(KEY_READER_FONT, next.readerFontFamily)
+            .putFloat(KEY_READER_SCALE, next.readerFontScale)
+            .putFloat(KEY_READER_SPACING, next.readerLineSpacing)
+            .putBoolean(KEY_ONBOARDING, next.onboardingDone)
             .apply()
         _settings.value = next
     }
@@ -68,5 +88,9 @@ class SettingsRepository(context: Context) {
         const val KEY_VOICE = "voice"
         const val KEY_SPEAK_STATUS = "speak_status"
         const val KEY_OFFLINE_VOICES = "offline_voices_only"
+        const val KEY_READER_FONT = "reader_font_family"
+        const val KEY_READER_SCALE = "reader_font_scale"
+        const val KEY_READER_SPACING = "reader_line_spacing"
+        const val KEY_ONBOARDING = "onboarding_done"
     }
 }

@@ -42,6 +42,18 @@ public sealed class TobiPage
     /// <summary>True when recognition confidence was low on this page
     /// (TA-001A P0-6; surfaced to the user by the reader).</summary>
     public bool LowConfidence { get; init; }
+
+    /// <summary>TA-001A §1: raw native text layer, line-faithful, preserved
+    /// verbatim even when unreliable and re-read with OCR.</summary>
+    public string? RawText { get; init; }
+
+    /// <summary>Reconstructed blocks (heading/paragraph/list), when the
+    /// layout engine ran on this page (§1).</summary>
+    public IReadOnlyList<LayoutBlock> Blocks { get; init; } = Array.Empty<LayoutBlock>();
+
+    /// <summary>Line boxes in PDF points (top-down) for original-view
+    /// highlighting (§1).</summary>
+    public IReadOnlyList<LayoutLine> Lines { get; init; } = Array.Empty<LayoutLine>();
 }
 
 public sealed record FlatParagraph(int PageIndex, int ParagraphIndex, string Text);

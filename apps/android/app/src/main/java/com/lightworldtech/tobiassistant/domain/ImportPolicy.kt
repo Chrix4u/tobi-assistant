@@ -13,6 +13,10 @@ enum class PageKind {
     HYBRID,
     /** No native text but embedded content images: render and OCR the page. */
     SCANNED_IMAGE,
+    /** TA-001A §1: the native text layer EXISTS but is unusable (broken font
+     * mapping). The page is rendered and OCR'd; the raw layer is preserved
+     * and the page is counted as repaired. */
+    UNRELIABLE_TEXT,
     /** No native text and no content images: nothing to recognize; the page
      * is still stored so numbering is preserved. */
     EMPTY
@@ -29,6 +33,11 @@ class ImportSummary {
     var lowConfidencePages: Int = 0
     /** Mixed-content pages whose embedded image text was merged in. */
     var hybridPages: Int = 0
+    /** TA-001A §1: pages whose broken text layer was re-read with OCR. */
+    var repairedPages: Int = 0
+
+    val hasIssues: Boolean
+        get() = unreadablePages > 0 || emptyPages > 0 || lowConfidencePages > 0 || repairedPages > 0
 
     fun add(other: ImportSummary): ImportSummary {
         totalPages += other.totalPages
@@ -36,6 +45,7 @@ class ImportSummary {
         emptyPages += other.emptyPages
         lowConfidencePages += other.lowConfidencePages
         hybridPages += other.hybridPages
+        repairedPages += other.repairedPages
         return this
     }
 }
@@ -62,12 +72,17 @@ object ImportPolicy {
         (widthPx >= CONTENT_IMAGE_MIN_SIDE && heightPx >= CONTENT_IMAGE_MIN_SIDE) ||
             widthPx.toLong() * heightPx >= CONTENT_IMAGE_MIN_AREA
 
-    fun classify(nativeTextChars: Int, hasContentImage: Boolean): PageKind =
-        if (nativeTextChars >= MIN_NATIVE_TEXT_CHARS) {
+    /** TA-001A §1: classification takes text-layer reliability into account —
+     * an unreliable layer goes to OCR even when it "extracts" many characters,
+     * so garbage is never read aloud. */
+    fun classify(nativeTextChars: Int, hasContentImage: Boolean, nativeReliable: Boolean = true): PageKind {
+        if (!nativeReliable && nativeTextChars > 0) return PageKind.UNRELIABLE_TEXT
+        return if (nativeTextChars >= MIN_NATIVE_TEXT_CHARS) {
             if (hasContentImage) PageKind.HYBRID else PageKind.NATIVE_TEXT
         } else {
             if (hasContentImage) PageKind.SCANNED_IMAGE else PageKind.EMPTY
         }
+    }
 
     fun isLowConfidence(validConfidenceLines: Int, lowConfidenceLines: Int): Boolean =
         validConfidenceLines > 0 && lowConfidenceLines > 0

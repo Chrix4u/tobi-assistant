@@ -28,3 +28,7 @@ Thumbs.db
 # Local test scratch
 download/
 *.tmp
+
+# perf harness build outputs
+tests/perf/bin/
+tests/perf/obj/

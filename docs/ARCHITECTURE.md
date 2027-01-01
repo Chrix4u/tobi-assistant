@@ -46,7 +46,10 @@
 ```
 images/camera captures ──► decode (EXIF-oriented, ≤2400px) ──► contrast enhance
                                                                     │
-PDF ──► native text extraction ──┬─ enough text ──► paragraphs ────┤──► page stored
+PDF ──► TextLayoutEngine (0.1.2) ─┬─ reliable + text-only ──► blocks ──┤──► page stored
+                                   ├─ unreliable layer ──► render + OCR ──┤     (text = reading text,
+                                   ├─ hybrid (image) ──► merge, no dupes ─┤      rawText = raw layer,
+                                   └─ scanned/empty ──► render + OCR ────┘      layoutJson = v2 lines/blocks)
                                 └─ scanned ──► render ──► OCR ─────┘      (text + image + OCR line boxes)
 ```
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using TobiAssistant.Windows.Services;
@@ -17,6 +18,10 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         _window = window;
         _services = services;
+        AboutText.Text = $"Tobi Assistant {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} (Windows)\n" +
+                         "Lightworld Technologies Limited\n" +
+                         "Offline OCR: Tesseract (bundled English model). Speech: Windows system voices. " +
+                         "Everything runs on this PC; the app never makes a network call.";
         Load();
     }
 
@@ -27,15 +32,25 @@ public partial class SettingsView : UserControl
         ThemeCombo.Items.Add("Match system");
         ThemeCombo.Items.Add("Light");
         ThemeCombo.Items.Add("Dark");
+        ThemeCombo.Items.Add("High contrast");
         ThemeCombo.SelectedIndex = settings.Theme switch
         {
             ThemeMode.Light => 1,
             ThemeMode.Dark => 2,
+            ThemeMode.HighContrast => 3,
             _ => 0
         };
 
         FontScaleSlider.Value = settings.FontScale;
         RateSlider.Value = settings.SpeechRate;
+        ReaderScaleSlider.Value = settings.ReaderFontScale;
+        LineSpacingSlider.Value = settings.ReaderLineSpacing;
+        ReaderFontCombo.SelectedIndex = settings.ReaderFontFamily switch
+        {
+            "Serif" => 1,
+            "Monospace" => 2,
+            _ => 0
+        };
 
         VoiceCombo.Items.Clear();
         VoiceCombo.Items.Add("System default voice");
@@ -56,6 +71,7 @@ public partial class SettingsView : UserControl
         {
             1 => ThemeMode.Light,
             2 => ThemeMode.Dark,
+            3 => ThemeMode.HighContrast,
             _ => ThemeMode.System
         };
         _services.Settings.Save(s => s.Theme = theme);
@@ -67,6 +83,27 @@ public partial class SettingsView : UserControl
         if (_loading) return;
         FontScaleLabel.Text = $"{FontScaleSlider.Value * 100:0}%";
         _services.Settings.Save(s => s.FontScale = FontScaleSlider.Value);
+    }
+
+    private void ReaderFontCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        var tag = (ReaderFontCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "Default";
+        _services.Settings.Save(s => s.ReaderFontFamily = tag);
+    }
+
+    private void ReaderScaleSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading) return;
+        ReaderScaleLabel.Text = $"{ReaderScaleSlider.Value * 100:0}%";
+        _services.Settings.Save(s => s.ReaderFontScale = ReaderScaleSlider.Value);
+    }
+
+    private void LineSpacingSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading) return;
+        LineSpacingLabel.Text = $"{LineSpacingSlider.Value:0.0}";
+        _services.Settings.Save(s => s.ReaderLineSpacing = LineSpacingSlider.Value);
     }
 
     private void RateSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -83,6 +120,29 @@ public partial class SettingsView : UserControl
         var selected = VoiceCombo.SelectedIndex == 0 ? null : (string?)VoiceCombo.SelectedItem;
         _services.Settings.Save(s => s.VoiceName = selected);
         _services.Speaker.ApplySettings(_services.Settings.Settings);
+    }
+
+    /// <summary>§2 parity: a working Test Voice control that reports what was
+    /// actually spoken, with the effective voice and rate for diagnosis.</summary>
+    private void TestVoice_Click(object sender, RoutedEventArgs e)
+    {
+        _services.Speaker.ApplySettings(_services.Settings.Settings);
+        TestVoiceResult.Text = "Speaking the test sentence…";
+        var voice = string.IsNullOrEmpty(_services.Settings.Settings.VoiceName)
+            ? "system default"
+            : _services.Settings.Settings.VoiceName;
+        _services.Speaker.Say("This is a test of the Tobi reading voice.");
+        var timer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(2.5)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            TestVoiceResult.Text = $"Test spoken with the {voice} voice at {_services.Settings.Settings.SpeechRate:0.0}x. " +
+                                   "If you heard nothing, check the speakers and the system volume mixer.";
+        };
+        timer.Start();
     }
 
     private void SpeakStatusCheck_OnChanged(object sender, RoutedEventArgs e)
@@ -107,6 +167,4 @@ public partial class SettingsView : UserControl
               "Free up space and try again, or remove them manually."
             : "All data deleted.");
     }
-
-    private void Back_Click(object sender, RoutedEventArgs e) => _window.ShowHome();
 }

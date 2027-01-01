@@ -4,7 +4,7 @@ using System.IO;
 
 namespace TobiAssistant.Windows.Services;
 
-public enum ThemeMode { System, Light, Dark }
+public enum ThemeMode { System, Light, Dark, HighContrast }
 
 public sealed class TobiSettings
 {
@@ -14,6 +14,14 @@ public sealed class TobiSettings
     public double SpeechPitch { get; set; } = 0.0;      // -5 .. 5 (engine units)
     public string? VoiceName { get; set; }              // null = system default
     public bool SpeakStatusMessages { get; set; } = true;
+    /// <summary>§1 Accessible Reading View: text scale applied in the reader.</summary>
+    public double ReaderFontScale { get; set; } = 1.0;
+    /// <summary>§1: reading font family (Default/Serif/Monospace).</summary>
+    public string ReaderFontFamily { get; set; } = "Default";
+    /// <summary>§1: reading line spacing multiplier.</summary>
+    public double ReaderLineSpacing { get; set; } = 1.0;
+    /// <summary>§4: first-run onboarding shown?</summary>
+    public bool OnboardingDone { get; set; } = false;
 }
 
 /// <summary>JSON settings persisted next to the database. No account, no network.</summary>

@@ -54,7 +54,7 @@ class TobiApplication : Application() {
         speaker = TobiSpeaker(this).also { it.startup() }
     }
 
-    /** Localized per-page issue summary, spoken when the reader opens (P0-5/P0-6). */
+    /** Localized per-page issue summary, spoken when the reader opens (P0-5/P0-6 + §1). */
     fun importSummaryNote(summary: com.lightworldtech.tobiassistant.domain.ImportSummary): String {
         val parts = mutableListOf<String>()
         if (summary.unreadablePages > 0) {
@@ -68,6 +68,9 @@ class TobiApplication : Application() {
         }
         if (summary.hybridPages > 0) {
             parts.add(getString(com.lightworldtech.tobiassistant.R.string.summary_hybrid_pages, summary.hybridPages))
+        }
+        if (summary.repairedPages > 0) {
+            parts.add(getString(com.lightworldtech.tobiassistant.R.string.summary_repaired_pages, summary.repairedPages))
         }
         return parts.joinToString(" ")
     }

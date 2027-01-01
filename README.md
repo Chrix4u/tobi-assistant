@@ -1,7 +1,7 @@
 # Tobi Assistant
 
 **Your Intelligent Accessibility Companion**
-Lightworld Technologies Limited · Pilot release **v0.1.1 (TA-001A)**
+Lightworld Technologies Limited · Pilot release **v0.1.2 (TA-001A second round)**
 
 Tobi Assistant enables blind and visually impaired people — lawyers, students,
 healthcare professionals and everyone else — to read printed and digital
@@ -44,6 +44,7 @@ scripts                 Build helper scripts (icons, fixtures)
 | [docs/ACCESSIBILITY-TESTING-REPORT.md](docs/ACCESSIBILITY-TESTING-REPORT.md) | What was tested and what still needs device testing |
 | [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) | Automated test evidence from the release build |
 | [docs/RELEASE-NOTES-0.1.1.md](docs/RELEASE-NOTES-0.1.1.md) | Changes in the TA-001A correction release |
+| [docs/RELEASE-NOTES-0.1.2.md](docs/RELEASE-NOTES-0.1.2.md) | Second correction round: extraction rewrite, speech fixes, UI redesign, search & history |
 | [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md) | Honest list of what the pilot does not do |
 | [docs/DEPENDENCIES-LICENSES.md](docs/DEPENDENCIES-LICENSES.md) | Full dependency and licence inventory |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | TA-002 and beyond |

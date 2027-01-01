@@ -15,6 +15,11 @@ public enum PageKind
     /// <summary>No (or negligible) native text, but embedded content images:
     /// treat as a scan — render and OCR the whole page.</summary>
     ScannedImage,
+    /// <summary>TA-001A §1: the native text layer EXISTS but is unusable
+    /// (broken font mapping, replacement/private-use characters, missing
+    /// spacing). The page is rendered and OCR'd like a scan; the raw layer
+    /// is preserved for transparency and the page is counted as repaired.</summary>
+    UnreliableText,
     /// <summary>No native text and no content images: blank/unreadable content;
     /// nothing to recognize, the page is still stored (numbering preserved).</summary>
     Empty
@@ -31,8 +36,11 @@ public sealed class ImportSummary
     public int LowConfidencePages { get; set; }
     /// <summary>Mixed-content pages whose embedded image text was merged in.</summary>
     public int HybridPages { get; set; }
+    /// <summary>TA-001A §1: pages whose broken text layer was re-read with OCR.</summary>
+    public int RepairedPages { get; set; }
 
-    public bool HasIssues => UnreadablePages > 0 || EmptyPages > 0 || LowConfidencePages > 0;
+    public bool HasIssues => UnreadablePages > 0 || EmptyPages > 0 ||
+                             LowConfidencePages > 0 || RepairedPages > 0;
 
     public ImportSummary Add(ImportSummary other)
     {
@@ -41,6 +49,7 @@ public sealed class ImportSummary
         EmptyPages += other.EmptyPages;
         LowConfidencePages += other.LowConfidencePages;
         HybridPages += other.HybridPages;
+        RepairedPages += other.RepairedPages;
         return this;
     }
 }
@@ -68,10 +77,19 @@ public static class ImportPolicy
         (widthPx >= ContentImageMinSide && heightPx >= ContentImageMinSide) ||
         widthPx * (long)heightPx >= ContentImageMinArea;
 
-    public static PageKind Classify(int nativeTextChars, bool hasContentImage) =>
-        nativeTextChars >= MinNativeTextChars
+    /// <summary>
+    /// TA-001A §1: classification now takes text-layer reliability into
+    /// account. An unreliable layer (broken font mapping) is sent to OCR even
+    /// when it "extracts" plenty of characters, so garbage is never read aloud.
+    /// </summary>
+    public static PageKind Classify(int nativeTextChars, bool hasContentImage, bool nativeReliable = true)
+    {
+        if (!nativeReliable && nativeTextChars > 0)
+            return PageKind.UnreliableText;
+        return nativeTextChars >= MinNativeTextChars
             ? (hasContentImage ? PageKind.Hybrid : PageKind.NativeText)
             : (hasContentImage ? PageKind.ScannedImage : PageKind.Empty);
+    }
 
     public static bool IsLowConfidence(int validConfidenceLineCount, int lowConfidenceLineCount) =>
         validConfidenceLineCount > 0 && lowConfidenceLineCount > 0;

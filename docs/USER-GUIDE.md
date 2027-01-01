@@ -81,6 +81,37 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## New in 0.1.2
+
+- **Much more accurate document text.** A layout-aware engine now
+  reconstructs documents: two-column pages are read column by column, tables
+  keep their rows and cell boundaries, headings and numbered clauses are
+  recognized, and Ghanaian names, amounts, dates and citations survive
+  exactly. Pages whose embedded text layer is broken are automatically
+  re-read with character recognition and the event is announced.
+- **Two synchronized views.** Reading view shows structured text (choose the
+  font, size and line spacing in Settings); Original view shows the original
+  page with zoom and a highlight over what is being read when coordinates
+  allow. Switch in the reader toolbar.
+- **Reprocess document** (Reader > More / Reprocess): re-extracts an existing
+  document with the current engine. Your file, bookmarks and reading history
+  are kept; bookmarks move to the nearest matching sentence.
+- **Follow reading** (on by default) keeps the spoken sentence on screen and
+  never steals screen-reader focus; **Return to current reading position**
+  jumps back after manual scrolling.
+- **My Documents search and history**: search titles, original file names and
+  the text INSIDE documents; filter by type, status (unread/in
+  progress/completed), bookmarks and import/opened/READING dates; sort four
+  ways; Clear filters resets everything. Your reading dates are remembered,
+  so a document can be found from any day you actually read it.
+- **Redesigned look** on Android and Windows: light, dark and high-contrast
+  themes, clearer navigation, a dedicated playback bar, and a first-run
+  welcome. On Android, Settings > Speech now has **Test voice** with a
+  diagnostics panel (engine, language data, voice, media volume) plus an
+  **Install voice data** button — run it if reading is ever silent.
+- Camera capture ends with two evenly sized buttons: **Take photo** and
+  **Read pages** (stacked at very large text sizes).
+
 ## New in 0.1.1
 
 - **Share into Tobi (Android):** from WhatsApp, Gmail or your file manager,

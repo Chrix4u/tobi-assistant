@@ -4,19 +4,55 @@ namespace TobiAssistant.Core;
 
 /// <summary>
 /// Native text extraction for text-based PDFs (Apache PdfPig, core/contracts:
-/// IDocumentParser v1). Letters are grouped into lines and lines into
-/// paragraphs by vertical gap, preserving reading order for the reader.
+/// IDocumentParser v1). TA-001A §1: letters are fed into the shared
+/// TextLayoutEngine, whose ADAPTIVE layout reconstruction replaces the old
+/// fixed-gap heuristics — preserving word boundaries, paragraphs, headings,
+/// lists, columns and tables on both platforms identically.
 /// </summary>
 public static class PdfPigTextExtractor
 {
-    /// <summary>Extracts the text of one page, with paragraphs as blocks.</summary>
-    public static string ExtractPageText(byte[] pdfBytes, int pageIndex)
+    /// <summary>Full layout reconstruction of one page.</summary>
+    public static PageLayout ExtractPageLayout(byte[] pdfBytes, int pageIndex)
     {
         using var document = PdfDocument.Open(pdfBytes);
         if (pageIndex < 0 || pageIndex >= document.NumberOfPages)
-            return string.Empty;
+            return new PageLayout(string.Empty, new List<LayoutLine>(), new List<LayoutBlock>());
         var page = document.GetPage(pageIndex + 1); // PdfPig is 1-based
-        return LettersToParagraphText(page.Letters);
+        return AnalyzeLetters(page.Letters, page.Width, page.Height);
+    }
+
+    public static PageLayout ExtractPageLayout(string pdfPath, int pageIndex) =>
+        ExtractPageLayout(File.ReadAllBytes(pdfPath), pageIndex);
+
+    /// <summary>Engine entry for an already-opened page (used by reprocessing).</summary>
+    public static PageLayout AnalyzeLetters(
+        IReadOnlyList<UglyToad.PdfPig.Content.Letter> letters, double pageWidth, double pageHeight)
+    {
+        var atoms = new List<TextAtom>(letters.Count);
+        foreach (var letter in letters)
+        {
+            if (string.IsNullOrEmpty(letter.Value)) continue;
+            // PdfPig is bottom-left origin; the engine works top-down.
+            // X..EndX is the PEN ADVANCE interval (StartBaseLine..EndBaseLine),
+            // not the ink box: consecutive glyphs in a word then show ~zero
+            // gap and word boundaries separate cleanly at any font (§1).
+            var baselineTopDown = pageHeight - letter.StartBaseLine.Y;
+            atoms.Add(new TextAtom(
+                letter.Value,
+                letter.StartBaseLine.X,
+                letter.EndBaseLine.X,
+                baselineTopDown,
+                letter.FontSize > 0 ? letter.FontSize : 12.0,
+                letter.FontName));
+        }
+        return TextLayoutEngine.Analyze(atoms, pageWidth, pageHeight);
+    }
+
+    /// <summary>Reading text of one page (blocks joined by blank lines).</summary>
+    public static string ExtractPageText(byte[] pdfBytes, int pageIndex)
+    {
+        var layout = ExtractPageLayout(pdfBytes, pageIndex);
+        return layout.ReadingText;
     }
 
     public static string ExtractPageText(string pdfPath, int pageIndex) =>
@@ -51,70 +87,5 @@ public static class PdfPigTextExtractor
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Groups letters into lines (same baseline within tolerance) then into
-    /// paragraphs (vertical gap larger than ~1.6 line heights starts a new one).
-    /// </summary>
-    public static string LettersToParagraphText(IEnumerable<UglyToad.PdfPig.Content.Letter> letters)
-    {
-        var letterList = letters.Where(l => !string.IsNullOrWhiteSpace(l.Value)).ToList();
-        if (letterList.Count == 0) return string.Empty;
-
-        var lines = new List<(double Y, string Text)>();
-        var currentLine = new List<UglyToad.PdfPig.Content.Letter>();
-        double currentY = double.NaN;
-
-        foreach (var letter in letterList.OrderBy(l => -l.BoundingBox.Top).ThenBy(l => l.BoundingBox.Left))
-        {
-            var y = letter.BoundingBox.Top;
-            if (double.IsNaN(currentY) || Math.Abs(y - currentY) <= 2.5)
-            {
-                currentLine.Add(letter);
-                if (double.IsNaN(currentY)) currentY = y;
-            }
-            else
-            {
-                lines.Add((currentY, LineText(currentLine)));
-                currentLine = new List<UglyToad.PdfPig.Content.Letter> { letter };
-                currentY = y;
-            }
-        }
-        if (currentLine.Count > 0) lines.Add((currentY, LineText(currentLine)));
-
-        // Paragraph assembly: blank line between blocks separated by big gaps.
-        var sb = new System.Text.StringBuilder();
-        for (var i = 0; i < lines.Count; i++)
-        {
-            sb.Append(lines[i].Text);
-            if (i < lines.Count - 1)
-            {
-                var gap = lines[i].Y - lines[i + 1].Y;
-                sb.Append(gap > 16 ? "\n\n" : '\n');
-            }
-        }
-        return sb.ToString();
-    }
-
-    private static string LineText(List<UglyToad.PdfPig.Content.Letter> letters)
-    {
-        var sb = new System.Text.StringBuilder();
-        UglyToad.PdfPig.Content.Letter? previous = null;
-        foreach (var letter in letters.OrderBy(l => l.BoundingBox.Left))
-        {
-            if (previous != null)
-            {
-                var gap = letter.BoundingBox.Left - previous.BoundingBox.Right;
-                if (gap > previous.FontSize * 0.25 && !char.IsWhiteSpace(letter.Value[0]) &&
-                    previous.Value.LastOrDefault() is var lastCh && !char.IsWhiteSpace(lastCh))
-                {
-                    sb.Append(' ');
-                }
-            }
-            sb.Append(letter.Value);
-            previous = letter;
-        }
-        return sb.ToString().Trim();
     }
 }

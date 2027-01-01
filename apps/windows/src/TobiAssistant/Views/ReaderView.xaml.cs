@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using Microsoft.Win32;
 using TobiAssistant.Core;
 using TobiAssistant.Windows.Services;
@@ -15,14 +17,15 @@ using System.Threading.Tasks;
 namespace TobiAssistant.Windows.Views;
 
 /// <summary>
-/// The reading experience on Windows: FlowDocument text with the spoken
-/// sentence highlighted, true pause/resume, sentence/paragraph/page
-/// navigation, search, bookmarks, exports and sharing.
+/// The reading experience on Windows (TA-001A §1/§3/§4): two synchronized
+/// viewing modes (structured Reading view + faithful Original view with
+/// highlight overlay), true pause/resume, sentence-level navigation,
+/// sentence-accurate smooth auto-scroll that never steals focus, correct
+/// highlight restoration (background AND weight), search, bookmarks, exports,
+/// sharing and in-place Reprocess.
 /// </summary>
 public partial class ReaderView : UserControl
 {
-    private static readonly Brush Highlight = Brushes.Gold;
-
     private readonly MainWindow _window;
     private readonly AppServices _services;
     private readonly long _documentId;
@@ -32,7 +35,17 @@ public partial class ReaderView : UserControl
     private readonly List<(Run Run, int Global)> _runs = new();
     private List<string> _sentenceTexts = new();
     private int _currentSentence;
+
+    /// <summary>§3: the run currently highlighted, with its ORIGINAL styling
+    /// captured so unhighlighting restores BOTH background and weight.</summary>
     private Run? _highlighted;
+    private Brush? _highlightedOriginalBackground;
+    private FontWeight _highlightedOriginalWeight;
+
+    /// <summary>§1 Original view state.</summary>
+    private int _originalPage;
+    private double _originalScale = 1.0;
+    private System.Drawing.Bitmap? _originalBitmap;
 
     public ReaderView(MainWindow window, AppServices services, long documentId)
     {
@@ -61,28 +74,49 @@ public partial class ReaderView : UserControl
 
         _index = TextSegmenter.BuildSentenceIndex(_document);
 
-        var flowDocument = new FlowDocument();
+        var settings = _services.Settings.Settings;
+        var fontFamily = settings.ReaderFontFamily switch
+        {
+            "Serif" => new FontFamily("Georgia, 'Times New Roman', serif"),
+            "Monospace" => new FontFamily("Consolas, 'Courier New', monospace"),
+            _ => new FontFamily("Segoe UI, sans-serif")
+        };
+        var fontSize = 22 * settings.ReaderFontScale;
+        var lineHeight = fontSize * 1.5 * settings.ReaderLineSpacing;
+
+        var flowDocument = new FlowDocument
+        {
+            FontFamily = fontFamily,
+            PagePadding = new Thickness(24)
+        };
         _runs.Clear();
         _sentenceTexts = new List<string>(_index.Size);
 
         foreach (var page in _document.Pages)
         {
-            var header = new Paragraph(new Run($"Page {page.PageIndex + 1}"))
+            // §1: page markers are clearly distinguished from content.
+            var header = new Paragraph(new Run($"Page {page.PageIndex + 1} of {_document.PageCount}"))
             {
-                FontSize = 15,
+                FontSize = fontSize * 0.7,
                 FontWeight = FontWeights.Bold,
-                Foreground = Brushes.Gray,
-                Margin = new Thickness(0, 18, 0, 4)
+                Foreground = (Brush)Application.Current.Resources["Tobi.TextSubtle"],
+                Margin = new Thickness(0, 22, 0, 6)
             };
             flowDocument.Blocks.Add(header);
 
             foreach (var paragraphText in page.Paragraphs)
             {
+                var isHeading = page.Blocks.FirstOrDefault(b =>
+                    b.Kind == BlockKind.Heading && b.Text == paragraphText) != null;
+                var isListItem = page.Blocks.FirstOrDefault(b =>
+                    b.Kind == BlockKind.ListItem && b.Text == paragraphText) != null;
+
                 var paragraph = new Paragraph
                 {
-                    FontSize = 22 * _services.Settings.Settings.FontScale,
-                    LineHeight = 34 * _services.Settings.Settings.FontScale,
-                    Margin = new Thickness(0, 10, 0, 10),
+                    FontSize = isHeading ? fontSize * 1.2 : fontSize,
+                    FontWeight = isHeading ? FontWeights.Bold : FontWeights.Normal,
+                    LineHeight = lineHeight,
+                    Margin = new Thickness(isListItem ? 24 : 0, 10, 0, 10),
                     TextAlignment = TextAlignment.Left
                 };
                 var first = true;
@@ -100,9 +134,12 @@ public partial class ReaderView : UserControl
         }
 
         DocViewer.Document = flowDocument;
+        OriginalPageTotal.Text = $" of {_document.PageCount}";
+        TitleText.Text = _document.Title;
 
         var saved = _services.Library.GetDocument(_documentId)?.ReadingPosition ?? -1;
         _currentSentence = saved >= 0 && saved < _sentenceTexts.Count ? saved : 0;
+        _originalPage = Math.Clamp(_index.At(_currentSentence)?.PageIndex ?? 0, 0, Math.Max(0, _document.PageCount - 1));
         AnnounceLowConfidenceIfNeeded();
         SetHighlight(_currentSentence, scrollTo: true, announce: false);
         UpdatePositionText();
@@ -145,6 +182,7 @@ public partial class ReaderView : UserControl
             OnFinished = () => Dispatcher.Invoke(() =>
             {
                 PlayButton.Content = "_Read aloud";
+                _services.Library.MarkCompleted(_documentId);
                 _window.SetStatus("End of document.", speak: false);
             })
         });
@@ -207,17 +245,31 @@ public partial class ReaderView : UserControl
 
     // ------------------------------------------------------------- highlight
 
+    /// <summary>§3: highlights the active sentence with a background ONLY (no
+    /// weight change, no layout shift) and restores the previous run's
+    /// ORIGINAL background AND weight — the 0.1.1 bug left old sentences
+    /// bold because only the background was cleared.</summary>
     private void SetHighlight(int globalIndex, bool scrollTo, bool announce)
     {
-        if (_highlighted != null) _highlighted.Background = null;
+        if (_highlighted != null)
+        {
+            _highlighted.Background = _highlightedOriginalBackground;
+            _highlighted.FontWeight = _highlightedOriginalWeight;
+        }
         _highlighted = null;
+
         var entry = _runs.FirstOrDefault(r => r.Global == globalIndex);
         if (entry.Run != null)
         {
-            entry.Run.Background = Highlight;
-            entry.Run.FontWeight = FontWeights.Bold;
+            _highlightedOriginalBackground = entry.Run.Background;
+            _highlightedOriginalWeight = entry.Run.FontWeight;
+            entry.Run.Background = (Brush)Application.Current.Resources["Tobi.Highlight"];
+            // The active sentence keeps its own weight — highlighting never
+            // bolds text (§1: no font-weight change on the active sentence).
             _highlighted = entry.Run;
-            if (scrollTo) entry.Run.BringIntoView();
+            if (scrollTo && FollowReading.IsChecked == true)
+                SmoothScrollToRun(entry.Run);
+            if (ModeOriginal.IsChecked == true) RefreshOriginalHighlight();
         }
         if (announce)
         {
@@ -231,6 +283,68 @@ public partial class ReaderView : UserControl
         }
     }
 
+    /// <summary>§3: sentence-accurate SMOOTH scrolling that never steals
+    /// keyboard or screen-reader focus (BringIntoView can move focus and
+    /// jumps instead of scrolling).</summary>
+    private void SmoothScrollToRun(Run run)
+    {
+        var scrollViewer = FindScrollViewer(DocViewer);
+        if (scrollViewer == null) return;
+
+        var rect = run.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        var target = Math.Max(0, scrollViewer.VerticalOffset + rect.Top - (scrollViewer.ViewportHeight * 0.35));
+        if (Math.Abs(target - scrollViewer.VerticalOffset) < 2.0) return;
+        new ScrollAnimationBehavior(scrollViewer).AnimateTo(target, 280);
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if (root is ScrollViewer viewer) return viewer;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            var found = FindScrollViewer(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>Animates VerticalOffset (read-only) through a registered
+    /// dependency property driving ScrollToVerticalOffset.</summary>
+    private sealed class ScrollAnimationBehavior
+    {
+        private static readonly DependencyProperty OffsetProperty =
+            DependencyProperty.RegisterAttached(
+                "Offset", typeof(double), typeof(ScrollAnimationBehavior),
+                new PropertyMetadata(0.0, OnOffsetChanged));
+
+        private readonly ScrollViewer _viewer;
+
+        public ScrollAnimationBehavior(ScrollViewer viewer) => _viewer = viewer;
+
+        private static void OnOffsetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ScrollViewer viewer)
+                viewer.ScrollToVerticalOffset((double)e.NewValue);
+        }
+
+        public void AnimateTo(double target, int milliseconds)
+        {
+            var animation = new DoubleAnimation
+            {
+                From = _viewer.VerticalOffset,
+                To = target,
+                Duration = TimeSpan.FromMilliseconds(milliseconds),
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            var storyboard = new Storyboard();
+            Storyboard.SetTarget(animation, _viewer);
+            Storyboard.SetTargetProperty(animation, new PropertyPath(OffsetProperty));
+            storyboard.Children.Add(animation);
+            storyboard.Begin();
+        }
+    }
+
     private void UpdatePositionText()
     {
         var sentence = _index.At(_currentSentence);
@@ -239,7 +353,194 @@ public partial class ReaderView : UserControl
             : $"{_document.Title} — page {sentence.PageIndex + 1} of {_document.PageCount}";
     }
 
+    private void FollowReading_Changed(object sender, RoutedEventArgs e)
+    {
+        // §3: turning Follow back on recentres on the current sentence.
+        if (FollowReading.IsChecked == true)
+            SetHighlight(_currentSentence, scrollTo: true, announce: false);
+    }
+
+    private void ReturnToPosition_Click(object sender, RoutedEventArgs e)
+    {
+        if (ModeOriginal.IsChecked == true)
+        {
+            var page = _index.At(_currentSentence)?.PageIndex ?? 0;
+            ShowOriginalPage(page);
+        }
+        else
+        {
+            SetHighlight(_currentSentence, scrollTo: true, announce: false);
+        }
+        _window.SetStatus("Returned to the current reading position.", speak: false);
+    }
+
+    // ------------------------------------------------------------- view modes
+
+    private void ModeReading_Checked(object sender, RoutedEventArgs e)
+    {
+        if (OriginalPanel == null || DocViewer == null) return;
+        OriginalPanel.Visibility = Visibility.Collapsed;
+        DocViewer.Visibility = Visibility.Visible;
+        SetHighlight(_currentSentence, scrollTo: true, announce: false);
+    }
+
+    private void ModeOriginal_Checked(object sender, RoutedEventArgs e)
+    {
+        if (OriginalPanel == null || DocViewer == null) return;
+        OriginalPanel.Visibility = Visibility.Visible;
+        DocViewer.Visibility = Visibility.Collapsed;
+        _originalPage = _index.At(_currentSentence)?.PageIndex ?? 0;
+        ShowOriginalPage(_originalPage);
+    }
+
+    /// <summary>Renders the original page (PDFium for PDFs, stored image for
+    /// scans/photos) and overlays the reading-region highlight when line
+    /// coordinates exist (§1).</summary>
+    private void ShowOriginalPage(int pageIndex)
+    {
+        _originalPage = Math.Clamp(pageIndex, 0, Math.Max(0, _document.PageCount - 1));
+        OriginalPageNumber.Text = (_originalPage + 1).ToString();
+
+        var page = _document.Pages.FirstOrDefault(p => p.PageIndex == _originalPage);
+        _originalBitmap?.Dispose();
+        _originalBitmap = null;
+
+        try
+        {
+            var originalPdf = System.IO.Path.Combine(StoragePaths.DocumentDir(_documentId), "original.pdf");
+            if (page?.FromOcr == false && File.Exists(originalPdf))
+            {
+                _originalBitmap = DocnetPdfRenderer.RenderPage(originalPdf, _originalPage, maxSide: 2200);
+            }
+            if (_originalBitmap == null && page?.ImagePath is { } relative)
+            {
+                var full = System.IO.Path.Combine(StoragePaths.DocumentDir(_documentId), relative);
+                if (File.Exists(full))
+                    _originalBitmap = new System.Drawing.Bitmap(full);
+            }
+        }
+        catch
+        {
+            // rendering failure is announced, never fatal
+        }
+
+        if (_originalBitmap == null)
+        {
+            OriginalImage.Source = null;
+            _window.SetStatus("The original page could not be rendered for this page.", speak: false);
+            HighlightCanvas.Children.Clear();
+            return;
+        }
+
+        var source = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+            _originalBitmap.GetHbitmap(), IntPtr.Zero, Int32Rect.Empty,
+            System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        OriginalImage.Source = source;
+        OriginalImage.Width = _originalBitmap.Width;
+        OriginalImage.Height = _originalBitmap.Height;
+        OriginalCanvasHost.Width = _originalBitmap.Width;
+        OriginalCanvasHost.Height = _originalBitmap.Height;
+        ApplyOriginalScale();
+        RefreshOriginalHighlight();
+    }
+
+    /// <summary>Draws translucent accent rectangles over the layout lines that
+    /// carry the active sentence — only when coordinates are reliable.</summary>
+    private void RefreshOriginalHighlight()
+    {
+        HighlightCanvas.Children.Clear();
+        var page = _document.Pages.FirstOrDefault(p => p.PageIndex == _originalPage);
+        if (page == null || page.Lines.Count == 0 || _originalBitmap == null) return;
+
+        var sentence = _index.At(_currentSentence);
+        if (sentence == null || sentence.PageIndex != _originalPage) return;
+        var target = sentence.Text.Trim();
+
+        double pageWidthPoints;
+        double pageHeightPoints;
+        if (page.Lines.Count > 0 && page.Lines.Max(l => l.X + l.Width) > 0)
+        {
+            pageWidthPoints = Math.Max(page.Lines.Max(l => l.X + l.Width), 1);
+            pageHeightPoints = Math.Max(page.Lines.Max(l => l.Top + l.Height), 1);
+        }
+        else
+        {
+            pageWidthPoints = 595;
+            pageHeightPoints = 842;
+        }
+        var scaleX = _originalBitmap.Width / pageWidthPoints;
+        var scaleY = _originalBitmap.Height / pageHeightPoints;
+
+        foreach (var line in page.Lines)
+        {
+            var normalized = line.Text.Trim();
+            if (normalized.Length == 0) continue;
+            var overlaps = normalized.Contains(target, StringComparison.Ordinal) ||
+                           target.Contains(normalized, StringComparison.Ordinal);
+            if (!overlaps) continue;
+
+            var rect = new Rectangle
+            {
+                Width = Math.Max(line.Width * scaleX, 4),
+                Height = Math.Max(line.Height * scaleY, 4),
+                RadiusX = 3,
+                RadiusY = 3,
+                Fill = new SolidColorBrush(Color.FromArgb(110, 255, 209, 102)),
+                Stroke = new SolidColorBrush(Color.FromArgb(200, 230, 160, 30)),
+                StrokeThickness = 1
+            };
+            Canvas.SetLeft(rect, line.X * scaleX);
+            Canvas.SetTop(rect, Math.Max(0, line.Top - line.Height * 0.15) * scaleY);
+            HighlightCanvas.Children.Add(rect);
+        }
+    }
+
+    private void ApplyOriginalScale()
+    {
+        OriginalCanvasHost.LayoutTransform = new ScaleTransform(_originalScale, _originalScale);
+    }
+
+    private void OriginalPrevPage_Click(object sender, RoutedEventArgs e) => ShowOriginalPage(_originalPage - 1);
+    private void OriginalNextPage_Click(object sender, RoutedEventArgs e) => ShowOriginalPage(_originalPage + 1);
+
+    private void ZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        _originalScale = Math.Min(5.0, _originalScale * 1.25);
+        ApplyOriginalScale();
+    }
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        _originalScale = Math.Max(0.25, _originalScale / 1.25);
+        ApplyOriginalScale();
+    }
+
+    private void ZoomFit_Click(object sender, RoutedEventArgs e)
+    {
+        if (OriginalScroll.ViewportWidth > 0 && OriginalImage.Width > 0)
+            _originalScale = Math.Max(0.25, Math.Min(5.0,
+                OriginalScroll.ViewportWidth / (OriginalImage.Width + 24)));
+        ApplyOriginalScale();
+    }
+
+    private void OriginalScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // Ctrl+wheel zooms the original page (§1 zooming).
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Delta > 0) ZoomIn_Click(this, e);
+        else ZoomOut_Click(this, e);
+        e.Handled = true;
+    }
+
     // ------------------------------------------------------------- search
+
+    private void SearchToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var visible = SearchPanel.Visibility != Visibility.Visible;
+        SearchPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        ResultsList.Visibility = Visibility.Collapsed;
+        if (visible) SearchBox.Focus();
+    }
 
     private void SearchBox_OnKeyDown(object sender, KeyEventArgs e)
     {
@@ -266,10 +567,7 @@ public partial class ReaderView : UserControl
 
     private void ResultsList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if ((ResultsList.SelectedItem as ListBoxItem)?.Tag is int global && Keyboard.IsKeyDown(Key.Enter) == false)
-        {
-            // Jump happens on Enter (see below) to avoid jumping on arrow browse.
-        }
+        // Jump happens on Enter (OnKeyDown) to avoid jumping on arrow browse.
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -283,6 +581,7 @@ public partial class ReaderView : UserControl
         }
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
+            SearchPanel.Visibility = Visibility.Visible;
             SearchBox.Focus();
             e.Handled = true;
         }
@@ -291,7 +590,6 @@ public partial class ReaderView : UserControl
     private void CloseLists_Click(object sender, RoutedEventArgs e)
     {
         ResultsList.Visibility = Visibility.Collapsed;
-        BookmarksPanelVisibility(false);
     }
 
     // ------------------------------------------------------------- bookmarks
@@ -300,7 +598,7 @@ public partial class ReaderView : UserControl
     {
         var sentence = _index.At(_currentSentence);
         if (sentence == null) return;
-        _services.Library.AddBookmark(_documentId, sentence);
+        _services.Library.AddBookmark(_documentId, sentence, anchorText: sentence.Text);
         _window.SetStatus("Bookmark added.");
     }
 
@@ -320,10 +618,28 @@ public partial class ReaderView : UserControl
             : $"{bookmarks.Count} bookmarks. Use arrow keys and Enter to jump to one.");
     }
 
-    private void BookmarksPanelVisibility(bool visible) =>
-        ResultsList.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    // ------------------------------------------------------------- export/share
 
-    // ------------------------------------------------------------- export
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            FontSize = 18
+        };
+        var exportText = new MenuItem { Header = "Export _text…" };
+        exportText.Click += ExportText_Click;
+        var exportPdf = new MenuItem { Header = "Export searchable _PDF…" };
+        exportPdf.Click += ExportPdf_Click;
+        var share = new MenuItem { Header = "_Share (reveal in Explorer)" };
+        share.Click += Share_Click;
+        menu.Items.Add(exportText);
+        menu.Items.Add(exportPdf);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(share);
+        menu.PlacementTarget = (Button)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
 
     private void ExportText_Click(object sender, RoutedEventArgs e)
     {
@@ -389,8 +705,44 @@ public partial class ReaderView : UserControl
     private string SafeName()
     {
         var name = _document.Title;
-        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
+        foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
         return string.IsNullOrWhiteSpace(name) ? "document" : name.Trim();
+    }
+
+    // ------------------------------------------------------------- reprocess
+
+    /// <summary>§1: Reprocess Document — re-runs extraction in place; the
+    /// document, bookmarks (relocated) and reading history are preserved.</summary>
+    private async void Reprocess_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        _window.SetStatus("Reprocessing document with the current reading engine…");
+        try
+        {
+            var result = await Task.Run(() => _services.Import.ReprocessPdf(_documentId,
+                new StatusProgress(message => Dispatcher.Invoke(() =>
+                    _window.SetStatus(message, speak: false)))));
+            LoadDocument();
+            var downgraded = result.DowngradedBookmarks > 0
+                ? $" {result.DowngradedBookmarks} bookmark(s) could only be moved to their page."
+                : "";
+            _window.SetStatus($"Document reprocessed.{downgraded}");
+        }
+        catch (Exception ex)
+        {
+            _window.SetStatus($"Reprocessing failed: {ex.Message}");
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Marshals importer progress messages to the status live region.</summary>
+    private sealed class StatusProgress(Action<string> report) : ImportService.IProgress
+    {
+        public void Report(string message) => report(message);
     }
 
     // ------------------------------------------------------------- misc
@@ -410,12 +762,14 @@ public partial class ReaderView : UserControl
     {
         _services.Speaker.StopReading();
         _services.Library.SaveReadingPosition(_documentId, _currentSentence);
-        _window.ShowDocuments();
+        _window.CloseReader();
     }
 
     private void ReaderView_OnUnloaded(object sender, RoutedEventArgs e)
     {
         _services.Speaker.StopReading();
+        _originalBitmap?.Dispose();
+        _originalBitmap = null;
         try { _services.Library.SaveReadingPosition(_documentId, _currentSentence); } catch { }
     }
 }

@@ -3,27 +3,38 @@ package com.lightworldtech.tobiassistant.ui.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,11 +42,15 @@ import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.ui.components.BigButton
 import com.lightworldtech.tobiassistant.ui.components.StatusAnnouncer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Accessible home screen: four large labelled actions and a status region
- * that is both displayed and spoken. The whole reading workflow is reachable
- * from here without sighted assistance.
+ * Home (TA-001A §4 redesign): greeting, a Continue-reading card for the most
+ * recent in-progress document, prominent action cards and recent documents.
+ * The whole reading workflow remains reachable without sighted assistance;
+ * every action is a large, labelled control.
  */
 @Composable
 fun HomeScreen(
@@ -52,6 +67,7 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel(factory = TobiVmFactory(app))
     val importState by vm.importState.collectAsStateWithLifecycle()
     val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val documents by app.documents.observeDocuments().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val pickFiles = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -96,74 +112,181 @@ fun HomeScreen(
     }
     val statusText = if (localStatus.isNotEmpty()) localStatus else shareStatus
 
+    val continueDoc = documents.firstOrNull { it.readingPosition >= 0 && !it.completed }
+        ?: documents.firstOrNull()
+    val fmt = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Wordmark: a yellow speech dot above the brand name.
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            ) {
+            // Greeting header (§4)
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .padding(14.dp)
-                        .size(16.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.tertiary)
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Box(
+                        Modifier
+                            .padding(13.dp)
+                            .size(15.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.onPrimary)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        stringResource(R.string.home_greeting),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Text(
+                        stringResource(R.string.home_tagline),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Continue reading card (§4)
+            if (continueDoc != null) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDocument(continueDoc.id) }
+                        .semantics {
+                            contentDescription = (app as android.content.Context)
+                                .getString(R.string.home_continue_reading) + ": " + continueDoc.title
+                        }
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text(
+                            stringResource(R.string.home_continue_reading).uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            continueDoc.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "${continueDoc.pageCount} pages · ${fmt.format(Date(continueDoc.lastOpenedMs))}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            // Action cards (§4): two prominent actions side by side
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionCard(
+                    title = stringResource(R.string.home_scan),
+                    body = stringResource(R.string.home_scan_hint),
+                    modifier = Modifier.weight(1f),
+                    onClick = onScanAndRead
+                )
+                ActionCard(
+                    title = stringResource(R.string.home_open_document),
+                    body = stringResource(R.string.home_open_hint),
+                    modifier = Modifier.weight(1f),
+                    onClick = { pickFiles.launch(arrayOf("image/*", "application/pdf")) }
                 )
             }
-            Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineMedium)
-            Text(
-                stringResource(R.string.home_tagline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            BigButton(
-                text = stringResource(R.string.home_scan_and_read),
-                description = stringResource(R.string.home_scan_hint),
-                onClick = onScanAndRead
-            )
-            BigButton(
-                text = stringResource(R.string.home_open_document),
-                description = stringResource(R.string.home_open_hint),
-                onClick = { pickFiles.launch(arrayOf("image/*", "application/pdf")) }
-            )
             BigButton(
                 text = stringResource(R.string.home_my_documents),
                 description = stringResource(R.string.home_my_documents_hint),
                 onClick = onMyDocuments
             )
-            BigButton(
-                text = stringResource(R.string.home_settings),
-                description = stringResource(R.string.home_settings_hint),
-                onClick = onSettings
-            )
-            BigButton(
-                text = stringResource(R.string.home_help),
-                description = stringResource(R.string.home_help_hint),
-                onClick = onHelp
-            )
+
+            // Recent documents (§5 discoverability)
+            if (documents.size > 1) {
+                Text(
+                    stringResource(R.string.home_recent),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .semantics { heading() }
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(documents.take(6), key = { it.id }) { doc ->
+                        Card(modifier = Modifier
+                            .width(240.dp)
+                            .clickable { onOpenDocument(doc.id) }
+                            .semantics {
+                                contentDescription = (app as android.content.Context)
+                                    .getString(R.string.document_open) + ": " + doc.title
+                            }) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(doc.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text(
+                                    "${doc.pageCount} pages",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionCard(
+                    title = stringResource(R.string.home_settings),
+                    body = stringResource(R.string.home_settings_hint),
+                    modifier = Modifier.weight(1f),
+                    onClick = onSettings
+                )
+                ActionCard(
+                    title = stringResource(R.string.home_help),
+                    body = stringResource(R.string.home_help_hint),
+                    modifier = Modifier.weight(1f),
+                    onClick = onHelp
+                )
+            }
 
             if (statusText.isNotEmpty()) {
                 StatusAnnouncer(message = statusText, settings = settings, speaker = app.speaker)
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.settings_about_text, com.lightworldtech.tobiassistant.BuildConfig.VERSION_NAME ?: "0.1.0"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** Compact labelled action card used on Home (§4). */
+@Composable
+private fun ActionCard(title: String, body: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier
+            .height(140.dp)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "$title. $body" }
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

@@ -17,13 +17,16 @@ public sealed record ImportResult(long DocumentId, ImportSummary Summary);
 /// Windows import pipeline (mirrors the Android one):
 ///   images -> decode (EXIF-oriented) -> auto-contrast -> Tesseract OCR
 ///            (with 90/180/270 retry when the first pass finds nothing)
-///   PDFs   -> PdfPig native text per page, classified (TA-001A P0-1):
-///            native text / hybrid (native + merged image text) / scanned
-///            (rendered via PDFium + OCR) / empty (stored, reported).
-/// Files are copied into the library folder; originals are never modified.
-/// Every page is stored even when rendering or recognition fails; failures
-/// are counted and reported, never skipped silently (P0-5). Password-
-/// protected PDFs fail with an explicit accessible error (P1-12).
+///   PDFs   -> SHARED layout-engine extraction per page (TA-001A §1:
+///            adaptive reconstruction of columns/tables/headings), then
+///            classified: native text / hybrid (native + merged image text) /
+///            unreliable (broken text layer -> rendered + OCR, raw layer
+///            preserved) / scanned (rendered + OCR) / empty (stored, reported).
+/// Files are copied into the library folder; originals are never modified and
+/// are preserved so documents can be REPROCESSED. Every page is stored even
+/// when rendering or recognition fails; failures are counted and reported,
+/// never skipped silently (P0-5). Password-protected PDFs fail with an
+/// explicit accessible error (P1-12).
 /// </summary>
 public sealed class ImportService : IDisposable
 {
@@ -54,7 +57,7 @@ public sealed class ImportService : IDisposable
         if (paths.Length == 0) throw new ImportException("No files selected.");
         var title = Path.GetFileNameWithoutExtension(paths[0]);
         if (paths.Length > 1) title += $" (+{paths.Length - 1} more)";
-        var documentId = _library.InsertDocument(title, "image", paths.Length);
+        var documentId = _library.InsertDocument(title, "image", paths.Length, Path.GetFileName(paths[0]));
         var dir = StoragePaths.DocumentDir(documentId);
         var summary = new ImportSummary { TotalPages = paths.Length };
         try
@@ -62,11 +65,13 @@ public sealed class ImportService : IDisposable
             for (var i = 0; i < paths.Length; i++)
             {
                 progress.Report($"Recognizing page {i + 1} of {paths.Length}");
+                // §6: preserve the original file untouched for reprocessing.
+                PreserveOriginal(dir, i, paths[i]);
                 var bitmap = ImageTools.DecodeScaled(paths[i]);
                 if (bitmap == null)
                 {
                     // Unreadable input: keep the page (numbering), report it (P0-5).
-                    _library.InsertPage(documentId, i, string.Empty, null, 0, 0, null, fromOcr: false);
+                    _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
                     summary.UnreadablePages++;
                     continue;
                 }
@@ -80,10 +85,11 @@ public sealed class ImportService : IDisposable
                 var storedText = result.Result.Text ?? string.Empty;
                 if (storedText.Trim().Length == 0) summary.EmptyPages++;
                 if (result.Result.LowConfidence) summary.LowConfidencePages++;
-                _library.InsertPage(documentId, i, storedText,
+                _library.InsertPage(documentId, i, storedText, null,
                     $"page-{i}.jpg", result.Result.Width, result.Result.Height,
                     LayoutJson(result.Result.Lines), fromOcr: true, result.Result.LowConfidence);
             }
+            _library.SyncFts(documentId);
         }
         catch (Exception e) when (e is ImportException or IOException or System.Runtime.InteropServices.ExternalException)
         {
@@ -91,6 +97,20 @@ public sealed class ImportService : IDisposable
             throw;
         }
         return new ImportResult(documentId, summary);
+    }
+
+    /// <summary>Copies the raw source next to the processed data (§6 originals).</summary>
+    private static void PreserveOriginal(string dir, int index, string sourcePath)
+    {
+        try
+        {
+            var target = Path.Combine(dir, $"original-{index}");
+            if (!File.Exists(target)) File.Copy(sourcePath, target, overwrite: false);
+        }
+        catch
+        {
+            // best-effort: the processed page remains usable
+        }
     }
 
     private sealed record OcrAttempt(OcrPageResult Result, Bitmap FinalBitmap);
@@ -141,7 +161,10 @@ public sealed class ImportService : IDisposable
 
     // ------------------------------------------------------------------ PDFs
 
-    public ImportResult ImportPdf(string pdfPath, IProgress progress)
+    public ImportResult ImportPdf(string pdfPath, IProgress progress) =>
+        ImportOrReprocessPdf(pdfPath, null, progress);
+
+    private ImportResult ImportOrReprocessPdf(string pdfPath, long? existingDocumentId, IProgress progress)
     {
         var bytes = File.ReadAllBytes(pdfPath);
         if (bytes.Length == 0) throw new ImportException("The file is empty or unreadable.");
@@ -164,12 +187,36 @@ public sealed class ImportService : IDisposable
         }
         if (pageCount <= 0) throw new ImportException("The PDF has no pages.");
 
-        var title = Path.GetFileNameWithoutExtension(pdfPath);
-        var documentId = _library.InsertDocument(title, "pdf", pageCount);
-        var dir = StoragePaths.DocumentDir(documentId);
-
-        // Keep the original so exports/sharing never depend on the source file.
-        File.Copy(pdfPath, Path.Combine(dir, "original.pdf"), overwrite: true);
+        long documentId;
+        var dir = default(string);
+        if (existingDocumentId is { } reprocessId)
+        {
+            documentId = reprocessId;
+            dir = StoragePaths.DocumentDir(documentId);
+            // Drop derived pages (FTS first — rowids point at pages).
+            _library.DeleteFtsForDocument(documentId);
+            using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                       new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                           { DataSource = StoragePaths.DatabaseFile }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM pages WHERE documentId = $id";
+                command.Parameters.AddWithValue("$id", documentId);
+                command.ExecuteNonQuery();
+            }
+            foreach (var stale in Directory.EnumerateFiles(dir, "page-*.jpg"))
+                File.Delete(stale);
+        }
+        else
+        {
+            documentId = _library.InsertDocument(
+                Path.GetFileNameWithoutExtension(pdfPath), "pdf", pageCount, Path.GetFileName(pdfPath));
+            dir = StoragePaths.DocumentDir(documentId);
+            // Keep the original so exports/sharing/reprocessing never depend
+            // on the source file.
+            File.Copy(pdfPath, Path.Combine(dir, "original.pdf"), overwrite: true);
+        }
 
         var summary = new ImportSummary { TotalPages = pageCount };
         try
@@ -178,14 +225,27 @@ public sealed class ImportService : IDisposable
             {
                 progress.Report($"Recognizing page {i + 1} of {pageCount}");
 
-                var nativeText = TryNativeText(bytes, i);
+                // §1: layout-aware extraction (adaptive reconstruction).
+                PageLayout layout;
+                try
+                {
+                    layout = PdfPigTextExtractor.ExtractPageLayout(bytes, i);
+                }
+                catch
+                {
+                    layout = new PageLayout(string.Empty, new List<LayoutLine>(), new List<LayoutBlock>());
+                }
+                var nativeReading = layout.ReadingText;
+                var nativeRaw = layout.RawText;
+                var reliability = TextLayerReliability.Evaluate(nativeRaw);
                 var hasContentImage = PdfPigTextExtractor.HasContentImage(bytes, i);
 
-                switch (ImportPolicy.Classify(nativeText.Trim().Length, hasContentImage))
+                switch (ImportPolicy.Classify(nativeReading.Trim().Length, hasContentImage, reliability.Reliable))
                 {
                     case PageKind.NativeText:
-                        _library.InsertPage(documentId, i, TextSegmenter.Normalize(nativeText),
-                            null, 0, 0, null, fromOcr: false);
+                        _library.InsertPage(documentId, i, nativeReading, nativeRaw, null, 0, 0,
+                            PageLayoutJson.Encode(layout, PdfPageSize(bytes, i).width, PdfPageSize(bytes, i).height),
+                            fromOcr: false);
                         break;
 
                     case PageKind.Hybrid:
@@ -194,9 +254,7 @@ public sealed class ImportService : IDisposable
                         var rendered = DocnetPdfRenderer.RenderPage(pdfPath, i);
                         if (rendered == null)
                         {
-                            // Native text is intact; the image text could not be read.
-                            _library.InsertPage(documentId, i, TextSegmenter.Normalize(nativeText),
-                                null, 0, 0, null, fromOcr: false);
+                            _library.InsertPage(documentId, i, nativeReading, nativeRaw, null, 0, 0, null, fromOcr: false);
                             summary.UnreadablePages++;
                             break;
                         }
@@ -210,29 +268,29 @@ public sealed class ImportService : IDisposable
                             }
                             catch (Exception)
                             {
-                                _library.InsertPage(documentId, i, TextSegmenter.Normalize(nativeText),
-                                    null, 0, 0, null, fromOcr: false);
+                                _library.InsertPage(documentId, i, nativeReading, nativeRaw, null, 0, 0, null, fromOcr: false);
                                 summary.UnreadablePages++;
                                 break;
                             }
-                            // Native text first, then unique image text (P0-1).
                             var imageText = NativeOcrMerger.ExtractImageText(
-                                nativeText, result.Lines.Select(l => l.Text));
-                            var merged = NativeOcrMerger.Merge(
-                                TextSegmenter.Normalize(nativeText), imageText);
-                            _library.InsertPage(documentId, i, merged, null, 0, 0, null,
+                                nativeReading, result.Lines.Select(l => l.Text));
+                            var merged = NativeOcrMerger.Merge(nativeReading, imageText);
+                            _library.InsertPage(documentId, i, merged, nativeRaw, null, 0, 0,
+                                PageLayoutJson.Encode(layout, PdfPageSize(bytes, i).width, PdfPageSize(bytes, i).height),
                                 fromOcr: false, result.LowConfidence);
                             if (result.LowConfidence) summary.LowConfidencePages++;
                         }
                         break;
                     }
 
-                    case PageKind.ScannedImage:
+                    case PageKind.UnreliableText:
                     {
+                        // §1: broken text layer — re-read with OCR, PRESERVE the raw layer.
+                        summary.RepairedPages++;
                         var rendered = DocnetPdfRenderer.RenderPage(pdfPath, i);
                         if (rendered == null)
                         {
-                            _library.InsertPage(documentId, i, string.Empty, null, 0, 0, null, fromOcr: false);
+                            _library.InsertPage(documentId, i, string.Empty, nativeRaw, null, 0, 0, null, fromOcr: false);
                             summary.UnreadablePages++;
                             break;
                         }
@@ -246,7 +304,40 @@ public sealed class ImportService : IDisposable
                             }
                             catch (Exception)
                             {
-                                _library.InsertPage(documentId, i, string.Empty, null, 0, 0, null, fromOcr: false);
+                                _library.InsertPage(documentId, i, string.Empty, nativeRaw, null, 0, 0, null, fromOcr: false);
+                                summary.UnreadablePages++;
+                                break;
+                            }
+                            var size = PdfPageSize(bytes, i);
+                            _library.InsertPage(documentId, i, result.Text ?? string.Empty, nativeRaw, null, 0, 0,
+                                PageLayoutJson.EncodeOcrLines(result.Lines, result.Width, result.Height, size.width, size.height),
+                                fromOcr: true, result.LowConfidence);
+                            if ((result.Text ?? "").Trim().Length == 0) summary.EmptyPages++;
+                            if (result.LowConfidence) summary.LowConfidencePages++;
+                        }
+                        break;
+                    }
+
+                    case PageKind.ScannedImage:
+                    {
+                        var rendered = DocnetPdfRenderer.RenderPage(pdfPath, i);
+                        if (rendered == null)
+                        {
+                            _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
+                            summary.UnreadablePages++;
+                            break;
+                        }
+                        using (rendered)
+                        {
+                            var enhanced = ImageTools.EnhanceContrast(rendered);
+                            OcrPageResult result;
+                            try
+                            {
+                                result = _ocr.Recognize(enhanced);
+                            }
+                            catch (Exception)
+                            {
+                                _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
                                 summary.UnreadablePages++;
                                 break;
                             }
@@ -255,22 +346,26 @@ public sealed class ImportService : IDisposable
                             var storedText = result.Text ?? string.Empty;
                             if (storedText.Trim().Length == 0) summary.EmptyPages++;
                             if (result.LowConfidence) summary.LowConfidencePages++;
-                            _library.InsertPage(documentId, i, storedText,
+                            var size = PdfPageSize(bytes, i);
+                            _library.InsertPage(documentId, i, storedText, null,
                                 $"page-{i}.jpg", result.Width, result.Height,
-                                LayoutJson(result.Lines), fromOcr: true, result.LowConfidence);
+                                PageLayoutJson.EncodeOcrLines(result.Lines, result.Width, result.Height, size.width, size.height),
+                                fromOcr: true, result.LowConfidence);
                         }
                         break;
                     }
 
                     case PageKind.Empty:
                         // Blank page: stored so numbering is preserved (P0-5).
-                        _library.InsertPage(documentId, i, string.Empty, null, 0, 0, null, fromOcr: false);
+                        _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
                         summary.EmptyPages++;
                         break;
                 }
             }
+            _library.SyncFts(documentId);
         }
-        catch (Exception e) when (e is ImportException or IOException or System.Runtime.InteropServices.ExternalException)
+        catch (Exception e) when (existingDocumentId == null &&
+                                  e is ImportException or IOException or System.Runtime.InteropServices.ExternalException)
         {
             _library.DeleteDocument(documentId);
             throw;
@@ -278,16 +373,60 @@ public sealed class ImportService : IDisposable
         return new ImportResult(documentId, summary);
     }
 
-    private static string TryNativeText(byte[] pdfBytes, int pageIndex)
+    private static (double width, double height) PdfPageSize(byte[] pdfBytes, int pageIndex)
     {
         try
         {
-            return PdfPigTextExtractor.ExtractPageText(pdfBytes, pageIndex);
+            using var document = UglyToad.PdfPig.PdfDocument.Open(pdfBytes);
+            var page = document.GetPage(pageIndex + 1);
+            var rotation = page.Rotation.Value;
+            return rotation == 90 || rotation == 270
+                ? (page.Height, page.Width)
+                : (page.Width, page.Height);
         }
         catch
         {
-            return string.Empty;
+            return (595, 842);
         }
+    }
+
+    /// <summary>
+    /// TA-001A §1: Reprocess Document — re-runs extraction on an existing
+    /// PDF with the current engine, keeping files, reading history and the
+    /// completed flag. Bookmarks are relocated by anchor text; downgrades
+    /// (page-level fallback) are counted and reported.
+    /// </summary>
+    public (ImportSummary Summary, int DowngradedBookmarks) ReprocessPdf(long documentId, IProgress progress)
+    {
+        var original = Path.Combine(StoragePaths.DocumentDir(documentId), "original.pdf");
+        if (!File.Exists(original))
+            throw new ImportException("This document has no stored original file, so it cannot be reprocessed.");
+
+        // capture bookmarks (with anchors) before the text changes
+        var bookmarks = _library.ListBookmarks(documentId);
+        foreach (var bookmark in bookmarks.Where(b => string.IsNullOrEmpty(b.AnchorText)))
+        {
+            // 0.1.1 bookmarks predate anchors; their label IS the sentence text.
+            _library.AddBookmark(documentId,
+                new SentenceRef(bookmark.GlobalSentenceIndex, bookmark.PageIndex, bookmark.ParagraphIndex,
+                    bookmark.SentenceIndex, bookmark.Label), anchorText: bookmark.Label);
+            _library.DeleteBookmark(bookmark.Id);
+        }
+        var current = _library.ListBookmarks(documentId);
+
+        var result = ImportOrReprocessPdf(original, documentId, progress);
+
+        // relocate bookmarks against the NEW sentence index
+        var document = _library.LoadDocument(documentId);
+        var index = TextSegmenter.BuildSentenceIndex(document);
+        var downgraded = 0;
+        foreach (var bookmark in current)
+        {
+            var relocated = BookmarkRelocator.Relocate(bookmark.AnchorText ?? bookmark.Label, bookmark.PageIndex, index);
+            if (!relocated.Relocated) downgraded++;
+            _library.UpdateBookmarkIndexes(bookmark.Id, relocated.GlobalSentenceIndex);
+        }
+        return (result.Summary, downgraded);
     }
 
     private static string LayoutJson(List<OcrLine> lines)

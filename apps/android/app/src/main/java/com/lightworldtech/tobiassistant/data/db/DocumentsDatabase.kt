@@ -19,7 +19,11 @@ data class DocumentEntity(
     val lastOpenedMs: Long,
     val pageCount: Int,
     /** Global sentence index the reader last reached, -1 = never read. */
-    val readingPosition: Int = -1
+    val readingPosition: Int = -1,
+    /** Original file name from the source (SAF name), for search (§5). */
+    val originalFileName: String? = null,
+    /** Set when reading reached the end of the document (§5 status filter). */
+    val completed: Boolean = false
 )
 
 @Entity(tableName = "pages")
@@ -28,11 +32,14 @@ data class PageEntity(
     val documentId: Long,
     val pageIndex: Int,
     val text: String,
+    /** TA-001A §1: raw native text layer, line-faithful, preserved verbatim
+     * even when unreliable (the reading text is `text`). */
+    val rawText: String? = null,
     /** Stored page image path (relative to filesDir), null for text pages. */
     val imagePath: String? = null,
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
-    /** JSON list of recognized lines with boxes, for searchable PDF export. */
+    /** Layout (line boxes + blocks) as JSON, for highlight and export. */
     val layoutJson: String? = null,
     val fromOcr: Boolean = false,
     /** Low-confidence recognition flag (TA-001A P0-6; schema v2). */
@@ -48,7 +55,20 @@ data class BookmarkEntity(
     val sentenceIndex: Int,
     val globalSentenceIndex: Int,
     val label: String,
-    val createdMs: Long
+    val createdMs: Long,
+    /** TA-001A §1: anchor sentence text, used to relocate the bookmark when
+     * the document is reprocessed and sentence indexes shift. */
+    val anchorText: String? = null
+)
+
+/** TA-001A §5: one row per DAY a document was actually read, so a document
+ * is discoverable from ANY historical reading date. */
+@Entity(tableName = "reading_events")
+data class ReadingEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val documentId: Long,
+    /** Start of the reading day, UTC milliseconds. */
+    val readMs: Long
 )
 
 @Dao
@@ -67,6 +87,9 @@ interface DocumentDao {
 
     @Query("UPDATE documents SET lastOpenedMs = :nowMs, readingPosition = :position WHERE id = :id")
     suspend fun updateProgress(id: Long, nowMs: Long, position: Int)
+
+    @Query("UPDATE documents SET completed = 1 WHERE id = :id")
+    suspend fun markCompleted(id: Long)
 
     @Query("DELETE FROM documents WHERE id = :id")
     suspend fun deleteDocument(id: Long)
@@ -111,26 +134,62 @@ interface BookmarkDao {
     suspend fun deleteAll()
 }
 
+@Dao
+interface ReadingEventDao {
+    @Insert
+    suspend fun insert(event: ReadingEventEntity): Long
+
+    @Query("DELETE FROM reading_events WHERE documentId = :documentId")
+    suspend fun deleteForDocument(documentId: Long)
+
+    @Query("DELETE FROM reading_events")
+    suspend fun deleteAll()
+}
+
 @Database(
-    entities = [DocumentEntity::class, PageEntity::class, BookmarkEntity::class],
-    version = 2,
+    entities = [DocumentEntity::class, PageEntity::class, BookmarkEntity::class,
+        ReadingEventEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class DocumentsDatabase : androidx.room.RoomDatabase() {
     abstract fun documentDao(): DocumentDao
     abstract fun pageDao(): PageDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun readingEventDao(): ReadingEventDao
 
     companion object {
         @Volatile private var instance: DocumentsDatabase? = null
 
         /**
-         * v1 -> v2: pages gained the lowConfidence flag (TA-001A P0-6).
-         * Existing documents, bookmarks and reading positions are preserved.
+         * v1 -> v2 (TA-001A P0-6): pages gained the lowConfidence flag.
+         * v2 -> v3 (TA-001A §1/§5): pages gained rawText; documents gained
+         * originalFileName and completed; bookmarks gained anchorText; new
+         * reading_events table; FTS4 index over page text. Existing
+         * documents, bookmarks and reading positions are preserved, and the
+         * FTS table is back-filled from the existing pages.
          */
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pages ADD COLUMN lowConfidence INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pages ADD COLUMN rawText TEXT")
+                db.execSQL("ALTER TABLE documents ADD COLUMN originalFileName TEXT")
+                db.execSQL("ALTER TABLE documents ADD COLUMN completed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN anchorText TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS reading_events (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                        "documentId INTEGER NOT NULL, " +
+                        "readMs INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_reading_events_doc ON reading_events(documentId, readMs)")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING FTS4(content TEXT)")
+                db.execSQL("INSERT INTO pages_fts(rowid, content) SELECT rowid, text FROM pages")
             }
         }
 
@@ -140,13 +199,28 @@ abstract class DocumentsDatabase : androidx.room.RoomDatabase() {
                     context.applicationContext,
                     DocumentsDatabase::class.java,
                     "tobi-documents.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    // FRESH installs never run migrations: create the FTS
+                    // virtual table (not an entity) here too.
+                    .addCallback(object : androidx.room.RoomDatabase.Callback() {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING FTS4(content TEXT)")
+                        }
+                    })
+                    .build().also { instance = it }
             }
     }
 }
 
 /** Deletes a document and everything derived from it in one transaction. */
 suspend fun deleteDocumentCascade(db: DocumentsDatabase, documentId: Long) {
+    // FTS rows first: their rowids point at the pages about to disappear.
+    db.openHelper.writableDatabase.execSQL(
+        "DELETE FROM pages_fts WHERE rowid IN (SELECT rowid FROM pages WHERE documentId = ?)",
+        arrayOf(documentId)
+    )
+    db.readingEventDao().deleteForDocument(documentId)
     db.bookmarkDao().deleteForDocument(documentId)
     db.pageDao().deleteForDocument(documentId)
     db.documentDao().deleteDocument(documentId)

@@ -18,6 +18,19 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!--
+      TA-001A §2 (Android TTS failure): on Android 11+ (API 30+) apps must
+      declare the system TTS service intent to see installed speech engines.
+      Without this <queries> declaration the platform's package-visibility
+      filtering hides every engine, TextToSpeech cannot bind, and reading
+      produces no audible speech. This is mandatory, not optional.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".TobiApplication"
         android:allowBackup="false"

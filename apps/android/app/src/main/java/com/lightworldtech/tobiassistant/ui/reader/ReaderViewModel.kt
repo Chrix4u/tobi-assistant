@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** §1: the two synchronized viewing modes. */
+enum class ViewingMode { READING, ORIGINAL }
+
 data class ReaderUiState(
     val document: TobiDocument? = null,
     val sentenceIndex: Int = 0,
@@ -32,7 +35,13 @@ data class ReaderUiState(
     val isPaused: Boolean = false,      // paused mid-document
     val searchQuery: String = "",
     val searchHits: List<SearchHit> = emptyList(),
-    val statusMessage: String = ""
+    val statusMessage: String = "",
+    /** §1: Reading view / Original view toggle. */
+    val viewingMode: ViewingMode = ViewingMode.READING,
+    /** §3: Follow Reading — keep the spoken sentence visible (default on). */
+    val followReading: Boolean = true,
+    /** §1: a Reprocess run is in progress. */
+    val isReprocessing: Boolean = false
 )
 
 /**
@@ -71,7 +80,8 @@ class ReaderViewModel(
 
     init {
         // P0-7: a FAILED utterance is not a completed sentence — stop and
-        // announce instead of advancing.
+        // announce instead of advancing. (Stale generations are already
+        // filtered inside TobiSpeaker, TA-001A §2.)
         app.speaker.onUtteranceFailed = { utteranceId ->
             val failed = com.lightworldtech.tobiassistant.speech.TobiSpeaker.parseSentenceId(utteranceId)
             if (failed != null && failed == _state.value.sentenceIndex) {
@@ -89,6 +99,18 @@ class ReaderViewModel(
             val spoken = com.lightworldtech.tobiassistant.speech.TobiSpeaker.parseSentenceId(utteranceId)
             if (spoken != null && _state.value.isPlaying) {
                 advance(fromIndex = spoken)
+            }
+        }
+        // TA-001A §2: audio focus was lost (a call, another media app) —
+        // stop cleanly and KEEP the position; never a false playing state.
+        app.speaker.onExternalStop = {
+            if (_state.value.isPlaying) {
+                _state.value = _state.value.copy(
+                    isPlaying = false,
+                    isPaused = true,
+                    statusMessage = (app as Context).getString(R.string.tts_interrupted)
+                )
+                persistPosition()
             }
         }
         viewModelScope.launch {
@@ -120,7 +142,8 @@ class ReaderViewModel(
     /**
      * Resolves the effective voice with the offline policy (P1-9) and
      * announces when the selected voice was replaced or when no offline
-     * voice exists at all.
+     * voice exists at all. TA-001A §2: missing voice data is announced with
+     * guidance instead of letting reading start silently inaudible.
      */
     private fun applySpeechSettings() {
         val s = app.settings.settings.value
@@ -129,6 +152,8 @@ class ReaderViewModel(
         if (!announcedVoiceFallback) {
             announcedVoiceFallback = true
             val message = when {
+                app.speaker.isLanguageMissing() ->
+                    (app as Context).getString(R.string.tts_install_voice_data)
                 app.speaker.hasNoOfflineVoice() ->
                     (app as Context).getString(R.string.no_offline_voice)
                 fellBack ->
@@ -162,9 +187,32 @@ class ReaderViewModel(
         if (st.isPlaying) {
             app.speaker.stop()
             _state.value = st.copy(isPlaying = false, isPaused = true)
-        } else {
-            applySpeechSettings()
-            speakAt(st.sentenceIndex)
+            return
+        }
+        // TA-001A §2: only a QUEUED utterance may switch the reader into the
+        // playing state — a blocked request reports WHY instead.
+        when (app.speaker.state.value) {
+            is com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechState.Failed -> {
+                app.speaker.reinit()
+                _state.value = st.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    statusMessage = (app as Context).getString(R.string.tts_init_failed)
+                )
+                return
+            }
+            is com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechState.Initializing -> {
+                _state.value = st.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    statusMessage = (app as Context).getString(R.string.tts_starting)
+                )
+                return
+            }
+            else -> Unit
+        }
+        applySpeechSettings()
+        if (speakAt(st.sentenceIndex)) {
             _state.value = st.copy(isPlaying = true, isPaused = false)
         }
     }
@@ -175,20 +223,55 @@ class ReaderViewModel(
         persistPosition()
     }
 
-    private fun speakAt(index: Int) {
-        val sentence = sentences.at(index) ?: return
-        app.speaker.speakSentence(index, sentence.text)
-        _state.value = _state.value.copy(sentenceIndex = index)
-        schedulePersist()
+    /** Speaks a sentence; true only when the engine accepted it (§2). */
+    private fun speakAt(index: Int): Boolean {
+        val sentence = sentences.at(index) ?: return false
+        val outcome = app.speaker.speakSentence(index, sentence.text)
+        val blockedMessage = when ((outcome as? com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechOutcome.Blocked)?.reason) {
+            com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.NotInitialized ->
+                (app as Context).getString(R.string.tts_starting)
+            com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.EngineFailed ->
+                (app as Context).getString(R.string.tts_init_failed)
+            com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.LanguageData ->
+                (app as Context).getString(R.string.tts_install_voice_data)
+            com.lightworldtech.tobiassistant.speech.TobiSpeaker.BlockReason.VolumeMuted ->
+                (app as Context).getString(R.string.tts_volume_muted)
+            null -> null
+        }
+        return if (blockedMessage != null) {
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                isPaused = false,
+                statusMessage = blockedMessage
+            )
+            persistPosition()
+            false
+        } else {
+            _state.value = _state.value.copy(sentenceIndex = index)
+            schedulePersist()
+            true
+        }
     }
 
     /** Called by the TTS callback after a sentence finished. */
     private fun advance(fromIndex: Int) {
         if (fromIndex != _state.value.sentenceIndex) return // stale callback
         val next = fromIndex + 1
-        if (next < sentences.size) {
-            speakAt(next)
-        } else {
+        if (next >= sentences.size) {
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                isPaused = false,
+                statusMessage = (app as Context).getString(R.string.reader_end_of_document)
+            )
+            // §5: reaching the end marks the document completed.
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { app.documents.markCompleted(documentId) }
+            }
+            persistPosition()
+            return
+        }
+        if (!speakAt(next)) {
+            // Engine refused the next sentence: stop, keep the position.
             _state.value = _state.value.copy(isPlaying = false, isPaused = false)
             persistPosition()
         }
@@ -225,8 +308,10 @@ class ReaderViewModel(
         persistPosition()
         if (wasPlaying) {
             applySpeechSettings()
-            speakAt(bounded)
-            _state.value = _state.value.copy(isPlaying = true)
+            // §2: only a queued utterance re-enters the playing state.
+            if (speakAt(bounded)) {
+                _state.value = _state.value.copy(isPlaying = true)
+            }
         }
     }
 
@@ -256,7 +341,9 @@ class ReaderViewModel(
                     paragraphIndex = ref.paragraphIndex,
                     sentenceIndex = ref.sentenceIndex,
                     globalSentenceIndex = ref.globalIndex,
-                    label = ref.text.take(80)
+                    label = ref.text.take(80),
+                    // §1: anchor sentence text so reprocessing can relocate.
+                    anchorText = ref.text
                 )
             }
             _state.value = _state.value.copy(
@@ -267,6 +354,72 @@ class ReaderViewModel(
 
     fun deleteBookmark(id: Long) {
         viewModelScope.launch { withContext(Dispatchers.IO) { app.documents.deleteBookmark(id) } }
+    }
+
+    // ------------------------------------------------------------ viewing modes
+
+    /** §1: synchronized switch between Reading view and Original view. */
+    fun setViewingMode(mode: ViewingMode) {
+        _state.value = _state.value.copy(viewingMode = mode)
+    }
+
+    /** §3: Follow Reading toggle (on by default). */
+    fun setFollowReading(enabled: Boolean) {
+        _state.value = _state.value.copy(followReading = enabled)
+    }
+
+    /**
+     * §1: Reprocess Document — re-run extraction with the current engine,
+     * keeping files, bookmarks (relocated) and reading history. The reading
+     * position is preserved when it still exists in the new text.
+     */
+    fun reprocess() {
+        if (_state.value.isReprocessing) return
+        _state.value = _state.value.copy(isReprocessing = true, statusMessage = (app as Context).getString(R.string.reprocess_running))
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val summary = app.documents.reprocessDocument(
+                        documentId,
+                        object : com.lightworldtech.tobiassistant.data.repository.DocumentRepository.ProgressListener {
+                            override fun onStatus(message: String) {}
+                            override fun onPage(page: Int, total: Int) {}
+                        }
+                    )
+                    Either.Right(summary)
+                } catch (e: Exception) {
+                    Either.Left(e.message ?: "")
+                }
+            }
+            when (result) {
+                is Either.Right -> {
+                    val reloaded = withContext(Dispatchers.IO) { app.documents.loadDocument(documentId) }
+                    if (reloaded != null) {
+                        sentences = TextSegmenter.buildSentenceIndex(reloaded)
+                        val saved = _state.value.sentenceIndex
+                        val bounded = if (saved in 0 until sentences.size) saved else 0
+                        _state.value = _state.value.copy(document = reloaded, sentenceIndex = bounded)
+                    }
+                    val summaryNote = app.importSummaryNote(result.value)
+                    _state.value = _state.value.copy(
+                        isReprocessing = false,
+                        statusMessage = (app as Context).getString(R.string.reprocess_done) +
+                            if (summaryNote.isNotBlank()) " $summaryNote" else ""
+                    )
+                }
+                is Either.Left -> {
+                    _state.value = _state.value.copy(
+                        isReprocessing = false,
+                        statusMessage = (app as Context).getString(R.string.reprocess_failed, result.value)
+                    )
+                }
+            }
+        }
+    }
+
+    private sealed interface Either<out L, out R> {
+        data class Left<out L>(val value: L) : Either<L, Nothing>
+        data class Right<out R>(val value: R) : Either<Nothing, R>
     }
 
     // ------------------------------------------------------------ exports

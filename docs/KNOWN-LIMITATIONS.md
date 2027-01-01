@@ -4,6 +4,32 @@ Everything below is a conscious, documented decision. The app contains **no
 stub buttons** for anything on this list. Items fixed by the TA-001A review
 are marked accordingly.
 
+
+## Second-round notes (0.1.2, TA-001A §1–§5)
+
+1. Table pages are read ROW-MAJOR with cell boundaries preserved (cells are
+   never joined), but Tobi does not yet expose true table STRUCTURE (rows/
+   columns as navigation objects). A table with a long-text column may, in
+   rare layouts, be mistaken for columns and read column-major; the guard
+   requires >= 25 average characters per band before splitting.
+2. Letterspaced display headings (tracking-expanded text) can gain spurious
+   spaces; the adaptive gap analysis handles justified text and normal
+   kerning, not extreme tracking.
+3. Original-view highlighting requires reliable line coordinates: it is
+   available for layout-engine pages and OCR pages, but pages whose geometry
+   was lost before 0.1.2 show the page without an overlay (announced
+   behaviour, never a wrong highlight).
+4. Windows full-text search uses FTS5 when the bundled SQLite provides it
+   (verified in `tests/perf`); on builds without FTS5 it falls back to
+   LIKE scanning, which is documented and still functional.
+5. Reprocess relocates bookmarks by exact sentence text (same page first,
+   then document-wide). When the exact sentence no longer exists, the
+   bookmark moves to its PAGE and the downgrade is reported.
+6. §2 of the review: audible on-device playback could not be verified in the
+   build environment (no Android hardware). All mandatory corrections are
+   implemented; the manual procedure is ACCESSIBILITY-TESTING-REPORT.md §1B
+   item 9, and Settings > Test voice performs the check on-device.
+
 ## Not yet implemented (roadmap: docs/ROADMAP.md)
 
 1. **Tobi AI, Tobi Vision, Tobi Study, Tobi Voice, Tobi Screen** — no AI,

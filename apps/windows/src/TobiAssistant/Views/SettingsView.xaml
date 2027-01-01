@@ -1,53 +1,110 @@
 <UserControl x:Class="TobiAssistant.Windows.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Tobi.Background}"
              Focusable="True">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,24">
+        <StackPanel MaxWidth="820" Margin="12,16,12,28">
 
-            <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,20"/>
+            <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Tobi.Text}"
+                       AutomationProperties.HeadingLevel="Level1"/>
 
-            <TextBlock Text="Appearance" FontSize="22" FontWeight="SemiBold"/>
-            <TextBlock Text="Theme:" Margin="0,10,0,2"/>
-            <ComboBox x:Name="ThemeCombo" Width="320" HorizontalAlignment="Left"
-                      SelectionChanged="ThemeCombo_OnSelectionChanged"
-                      AutomationProperties.Name="Theme. Choose Match system, Light or Dark."/>
-            <TextBlock Text="Text size:" Margin="0,14,0,2"/>
-            <StackPanel Orientation="Horizontal">
-                <Slider x:Name="FontScaleSlider" Width="320" Minimum="0.85" Maximum="2.0"
-                        ValueChanged="FontScaleSlider_OnValueChanged"
-                        AutomationProperties.Name="Text size"/>
-                <TextBlock x:Name="FontScaleLabel" Text="100%" VerticalAlignment="Center" Margin="10,0,0,0"/>
-            </StackPanel>
+            <!-- Appearance -->
+            <TextBlock Text="Appearance" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <StackPanel>
+                    <TextBlock Text="Theme:" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ThemeCombo" Width="340" HorizontalAlignment="Left"
+                              SelectionChanged="ThemeCombo_OnSelectionChanged"
+                              AutomationProperties.Name="Theme. Choose Match system, Light, Dark or High contrast."/>
+                    <TextBlock Style="{StaticResource Tobi.Subtle}" Margin="0,6,0,12"
+                               Text="High contrast uses black, white and yellow and also switches on automatically when Windows is in high contrast."/>
+                    <TextBlock Text="Interface text size:" Margin="0,0,0,4"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Slider x:Name="FontScaleSlider" Width="340" Minimum="0.85" Maximum="2.0"
+                                ValueChanged="FontScaleSlider_OnValueChanged"
+                                AutomationProperties.Name="Interface text size"/>
+                        <TextBlock x:Name="FontScaleLabel" Text="100%" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-            <TextBlock Text="Speech" FontSize="22" FontWeight="SemiBold" Margin="0,24,0,6"/>
-            <TextBlock Text="Reading speed:" Margin="0,8,0,2"/>
-            <StackPanel Orientation="Horizontal">
-                <Slider x:Name="RateSlider" Width="320" Minimum="0.5" Maximum="3.0"
-                        ValueChanged="RateSlider_OnValueChanged"
-                        AutomationProperties.Name="Reading speed"/>
-                <TextBlock x:Name="RateLabel" Text="1.0x" VerticalAlignment="Center" Margin="10,0,0,0"/>
-            </StackPanel>
-            <TextBlock Text="Voice:" Margin="0,14,0,2"/>
-            <ComboBox x:Name="VoiceCombo" Width="420" HorizontalAlignment="Left"
-                      SelectionChanged="VoiceCombo_OnSelectionChanged"
-                      AutomationProperties.Name="Voice. Uses the voices installed on this computer."/>
-            <CheckBox x:Name="SpeakStatusCheck" Content="Speak status messages"
-                      Margin="0,14,0,0" FontSize="18"
-                      Checked="SpeakStatusCheck_OnChanged" Unchecked="SpeakStatusCheck_OnChanged"
-                      AutomationProperties.HelpText="Tobi announces progress and errors by voice as well as on screen"/>
+            <!-- Reading view typography (§1) -->
+            <TextBlock Text="Reading view" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <StackPanel>
+                    <TextBlock Text="Font family:" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ReaderFontCombo" Width="340" HorizontalAlignment="Left"
+                              SelectionChanged="ReaderFontCombo_OnSelectionChanged"
+                              AutomationProperties.Name="Reading font family">
+                        <ComboBoxItem Content="Default (Segoe UI)" Tag="Default"/>
+                        <ComboBoxItem Content="Serif (Georgia)" Tag="Serif"/>
+                        <ComboBoxItem Content="Monospace (Consolas)" Tag="Monospace"/>
+                    </ComboBox>
+                    <TextBlock Text="Reading text size:" Margin="0,12,0,4"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Slider x:Name="ReaderScaleSlider" Width="340" Minimum="0.8" Maximum="2.5"
+                                ValueChanged="ReaderScaleSlider_OnValueChanged"
+                                AutomationProperties.Name="Reading text size"/>
+                        <TextBlock x:Name="ReaderScaleLabel" Text="100%" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="Line spacing:" Margin="0,12,0,4"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Slider x:Name="LineSpacingSlider" Width="340" Minimum="1.0" Maximum="2.0"
+                                ValueChanged="LineSpacingSlider_OnValueChanged"
+                                AutomationProperties.Name="Reading line spacing"/>
+                        <TextBlock x:Name="LineSpacingLabel" Text="1.0" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-            <TextBlock Text="Privacy" FontSize="22" FontWeight="SemiBold" Margin="0,24,0,6"/>
-            <TextBlock TextWrapping="Wrap"
-                       Text="Tobi Assistant processes every document on this computer and never uploads anything. You can permanently delete all stored documents and derived data below."/>
-            <Button Content="Delete _all documents and data" Click="DeleteAll_Click" Margin="0,10,0,0"
-                    AutomationProperties.HelpText="Permanently removes every imported document, recognized text, bookmark and reading position"/>
+            <!-- Speech -->
+            <TextBlock Text="Speech" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <StackPanel>
+                    <TextBlock Text="Reading speed:" Margin="0,0,0,4"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Slider x:Name="RateSlider" Width="340" Minimum="0.5" Maximum="3.0"
+                                ValueChanged="RateSlider_OnValueChanged"
+                                AutomationProperties.Name="Reading speed"/>
+                        <TextBlock x:Name="RateLabel" Text="1.0x" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="Voice:" Margin="0,12,0,4"/>
+                    <ComboBox x:Name="VoiceCombo" Width="440" HorizontalAlignment="Left"
+                              SelectionChanged="VoiceCombo_OnSelectionChanged"
+                              AutomationProperties.Name="Voice. Uses the voices installed on this computer."/>
+                    <Button Content="_Test voice" Style="{StaticResource Tobi.ButtonPrimary}"
+                            HorizontalAlignment="Left" Click="TestVoice_Click"
+                            AutomationProperties.HelpText="Speaks a short sample through the selected voice"/>
+                    <TextBlock x:Name="TestVoiceResult" Text="" TextWrapping="Wrap" Margin="0,8,0,0"
+                               AutomationProperties.LiveSetting="Polite"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
+                    <CheckBox x:Name="SpeakStatusCheck" Content="Speak status messages"
+                              Margin="0,12,0,0"
+                              Checked="SpeakStatusCheck_OnChanged" Unchecked="SpeakStatusCheck_OnChanged"
+                              AutomationProperties.HelpText="Tobi announces progress and errors by voice as well as on screen"/>
+                </StackPanel>
+            </Border>
 
-            <TextBlock Text="About" FontSize="22" FontWeight="SemiBold" Margin="0,24,0,6"/>
-            <TextBlock TextWrapping="Wrap"
-                       Text="Tobi Assistant 0.1.0 (Windows pilot)&#x0a;Lightworld Technologies Limited&#x0a;Offline OCR: Tesseract (bundled English model). Speech: Windows system voices."/>
+            <!-- Privacy -->
+            <TextBlock Text="Privacy" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Tobi Assistant processes every document on this computer and never uploads anything. You can permanently delete all stored documents and derived data below."/>
+                    <Button Content="Delete _all documents and data" Click="DeleteAll_Click" Margin="0,10,0,0"
+                            Foreground="{DynamicResource Tobi.Danger}"
+                            AutomationProperties.HelpText="Permanently removes every imported document, recognized text, bookmark and reading position"/>
+                </StackPanel>
+            </Border>
 
-            <Button Content="_Back to Home" Click="Back_Click" Margin="0,24,0,0"/>
+            <!-- About -->
+            <TextBlock Text="About" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <TextBlock x:Name="AboutText" TextWrapping="Wrap"
+                           Text="Tobi Assistant&#x0a;Lightworld Technologies Limited&#x0a;Offline OCR: Tesseract (bundled English model). Speech: Windows system voices. Everything runs on this PC; the app never makes a network call."/>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
