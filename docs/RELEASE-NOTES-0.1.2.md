@@ -140,7 +140,7 @@ cards, visible keyboard focus indicators everywhere, large-text-safe layouts.
   reading date, not just the latest opening.
 - Indexed queries, 300 ms debounced search, virtualized lists. **Verified
   with 10,000 synthetic document records** (50,000 pages, 56 MB): all
-  queries 0.1–24 ms p95 (see `docs/TEST-RESULTS.md` §9 and `tests/perf`).
+  queries 0.1–24 ms p95 (see `docs/TEST-RESULTS.md` §4 and `tests/perf`).
 
 ## §6 Additional reliability corrections found in the sweep
 
