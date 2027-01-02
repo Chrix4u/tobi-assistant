@@ -1,4 +1,6 @@
-# Automated test results — Tobi Assistant 0.1.3 (TA-001B)
+# Automated test results — Tobi Assistant 0.1.3 (TA-001B) and 0.2.0 (TA-MASTER-003)
+
+**0.2.0 (v0.2.0, test candidate) final numbers:** .NET 170 passed / 1 skipped (liblouis adapter skips itself without liblouis), Android 121/121, lint 0 errors (65 warnings / 5 information = 0.1.3 baseline), Windows 0 warnings. The 0.2.0 APK: 58 737 803 B, SHA-256 `31bf75a55e55ef0edf1d05703ea84e0191432bc6fc56acdc5c7a3bc83a6cd3f1`, versionCode 5, signer cert `d829c849…bac4` (official key), permissions `CAMERA` + `RECORD_AUDIO` only.
 
 ## Milestone A — Tobi Screen (TA-002 / TA-003), 2 January 2027 (post-v0.1.3, unreleased)
 
