@@ -59,4 +59,4 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | 2027-01-02 | TA-001A second round | `76c1ac6` | 68 .NET / 48 JVM | v0.1.2 |
 | 2027-01-02 | TA-001B pilot-defect corrections | `219c318` | 107 .NET / 65 JVM | v0.1.3 (test candidate) |
 | 2027-01-02 | TA-002/TA-003 Tobi Screen (Milestone A) | `8d1f4bc` | 129 .NET / 91 JVM | test candidate in next pre-release |
-| 2027-01-02 | TA-004/TA-005 Braille (Milestone B) | see git log | 146+ .NET / Android JVM suite | test candidate in next pre-release |
+| 2027-01-02 | TA-004/TA-005 Braille (Milestone B) | `030ed00` | 146+ .NET / Android JVM suite | test candidate in next pre-release |
