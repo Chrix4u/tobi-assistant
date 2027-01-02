@@ -3,6 +3,7 @@ package com.lightworldtech.tobiassistant
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lightworldtech.tobiassistant.domain.braille.LiblouisAssets
+import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,16 @@ class LiblouisDeviceTest {
         assertEquals(multiline, e.backTranslate(e.translate(multiline,"en-ueb-g2.ctb").unicode,"en-ueb-g2.ctb"))
         assertFalse(e.translate("hello 🥳", "en-ueb-g2.ctb").isComplete)
         assertTrue(context.assets.open("liblouis/licenses/COPYING.LESSER").use { it.read() >= 0 })
-        assertTrue(context.assets.open("liblouis/licenses/liblouis-3.40.0.tar.gz").use { it.read() >= 0 })
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.assets.open("liblouis/licenses/liblouis-3.40.0.tar.gz.bin").use { stream ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        assertEquals("0527738de38be935dca6e9e0031d4700a07cb4ccf6e078939f330268bd482231",
+            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) })
     }
 }

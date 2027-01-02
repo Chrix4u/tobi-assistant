@@ -15,6 +15,7 @@ import zipfile
 VERSION = "3.40.0"
 BASE_URL = f"https://github.com/liblouis/liblouis/releases/download/v{VERSION}/"
 SOURCE_NAME = f"liblouis-{VERSION}.tar.gz"
+ANDROID_SOURCE_NAME = SOURCE_NAME + ".bin"  # Preserve gzip bytes: Android packaging can consume a final .gz suffix.
 SOURCE_SHA = "0527738de38be935dca6e9e0031d4700a07cb4ccf6e078939f330268bd482231"
 WINDOWS_NAME = f"liblouis-{VERSION}-win64.zip"
 WINDOWS_SHA = "3a72c502598f3eff4692a26421754491818b280f6b8f858ef148baaa1d076bb6"
@@ -65,11 +66,13 @@ def notices(src, archive, output, platform, table_files):
     compliance.mkdir(parents=True, exist_ok=True)
     for name in ("COPYING", "COPYING.LESSER", "AUTHORS", "README"):
         shutil.copyfile(src / name, compliance / name)
-    shutil.copyfile(archive, compliance / SOURCE_NAME)
+    asset_name = ANDROID_SOURCE_NAME if platform == "android" else SOURCE_NAME
+    shutil.copyfile(archive, compliance / asset_name)
     (compliance / "LIBLOUIS-NOTICE.txt").write_text(
         f"Tobi Assistant uses Liblouis {VERSION} as a separate shared library.\n"
         "Liblouis and the selected tables are LGPL-2.1-or-later. Copyright notices are preserved in the source and tables.\n"
-        f"Upstream: {BASE_URL}\nCorresponding upstream source: {SOURCE_NAME}\nSHA-256: {SOURCE_SHA}\n"
+        f"Upstream: {BASE_URL}\nCorresponding upstream source: {asset_name}\nSHA-256: {SOURCE_SHA}\n"
+        + (f"Android: extract {asset_name} and remove the .bin suffix to recover the exact {SOURCE_NAME}.\n" if platform == "android" else "") +
         f"Platform: {platform}. Selected tables: {', '.join(table_files)}.\n"
         "Tobi does not restrict reverse engineering for debugging modifications to the LGPL library. "
         "For replacement and rebuild instructions see docs/LIBLOUIS-DISTRIBUTION.md in the public Tobi source repository.\n"

@@ -159,7 +159,7 @@ val verifyPreparedLiblouis by tasks.registering {
         val root = layout.buildDirectory.dir("generated/tobi-liblouis").get().asFile
         val needed = listOf("assets/liblouis/tables/en-ueb-g1.ctb", "assets/liblouis/tables/en-ueb-g2.ctb",
             "assets/liblouis/licenses/COPYING.LESSER", "assets/liblouis/licenses/LIBLOUIS-NOTICE.txt",
-            "assets/liblouis/licenses/liblouis-3.40.0.tar.gz") +
+            "assets/liblouis/licenses/liblouis-3.40.0.tar.gz.bin") +
             listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").flatMap { abi ->
                 listOf("jniLibs/$abi/liblouis.so", "jniLibs/$abi/libtobi_louis_jni.so")
             }

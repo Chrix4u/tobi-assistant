@@ -22,6 +22,10 @@ notation, embossers or physical screen readers.
   explicit Liblouis notice travel with the Windows installer and Android APK
   inside `liblouis/licenses`. They are accessible in the installed Windows
   folder, or by opening an APK as an archive under `assets/liblouis/licenses`.
+  Inside the APK the archive is named `liblouis-3.40.0.tar.gz.bin` to prevent
+  Android packaging from consuming the final `.gz` suffix. Extract it and
+  remove `.bin`; its bytes and SHA-256 are identical to the upstream archive.
+  The actual APK and on-device asset are both checked against that digest.
   Tobi's complete application and JNI build source is published in this
   repository. Release notes must identify the exact source commit.
 - The library and selected tables use LGPL-2.1-or-later. Full licensing

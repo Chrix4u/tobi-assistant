@@ -103,7 +103,9 @@ jobs:
           ./gradlew --no-daemon :app:assembleRelease
 
       - name: Test release certificate guard
-        run: python3 -m unittest discover -s ../../scripts -p 'test_verify_android_signer.py'
+        run: |
+          python3 -m unittest discover -s ../../scripts -p 'test_verify_android_signer.py'
+          python3 -m unittest discover -s ../../scripts -p 'test_liblouis_package.py'
 
       - name: Verify signature and established release certificate
         run: |
