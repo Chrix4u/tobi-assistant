@@ -100,11 +100,29 @@ production-ready).
 `docs/CAPABILITY-MATRIX.md`, `docs/KNOWN-LIMITATIONS.md` #35,
 `docs/USER-GUIDE.md` (Tobi Voice section), this report.
 
+For v0.3.0: `docs/RELEASE-NOTES-0.3.0.md`, `docs/WINDOWS-UI-CORRECTIONS.md`
+and `docs/WINDOWS-UI-RENDERS-REPORT.md` (new, with twelve renders under
+`docs/images/windows-ui/`), `docs/SCREEN-READER-EVALUATION.md` §10–§11,
+`docs/TEST-RESULTS.md`, `docs/CAPABILITY-MATRIX.md`, `docs/KNOWN-LIMITATIONS.md`
+#36 and #40–#44 (the former duplicate numbering 35–37 under "Document formats"
+was corrected to 37–39), `docs/USER-GUIDE.md` ("New in 0.3.0"), this report.
+
 ## 7. v0.3.0 — assets and hashes
 
 Published as a **pre-release** from tag `v0.3.0`; the Windows installer and
 portable zip were built by `Windows CI`, the APK locally with the official
-key, the renders by the `Windows UI regression renders` job. The SHA-256 of
-every asset, verified by downloading the published files again, is recorded
-in the first commit after the tag on `main` (the release commit cannot
-contain the hashes of files built from it).
+key (signer `d829c849…bac4`, versionCode 7), the renders by the
+`Windows UI regression renders` job. Every file was downloaded again after
+publishing and matched:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `Tobi-Assistant-0.3.0-Setup.exe` (61 271 266 B) | `5ca5ff5acbddc3b5585dfecc71b1b6f4b66a64ecb3572102e237cd1e46487abd` |
+| `Tobi-Assistant-0.3.0-Portable-win-x64.zip` (84 124 536 B) | `fc57f79cb46cc36107a6b0483a57a29d9924fa2e5141c5a37c6984406ac711b9` |
+| `Tobi-Assistant-0.3.0-android.apk` (58 781 607 B) | `e31a0617646aad24c2eda51071d5c35a08386d2b9200559c4e76d09eddd72b5e` |
+| `Tobi-Assistant-windows-ui-screenshots.zip` (30 renders + report) | `035ceec844f8ce83ac5d0f67fc631d5619a8cc82a694188aa9daefc594fc4d19` |
+| `SHA256SUMS-0.3.0.txt` | the four lines above |
+
+All GitHub Actions workflows (Windows, Android, Security scanning) passed for
+the tag. Previous releases v0.1.0–v0.2.1 are untouched (v0.2.1 re-listed after
+publishing: still a pre-release with its five original assets).

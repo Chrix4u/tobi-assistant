@@ -80,13 +80,13 @@ landmark regions); see `docs/SCREEN-READER-EVALUATION.md` §10.
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Tobi-Assistant-0.3.0-Setup.exe` | see `SHA256SUMS-0.3.0.txt` |
-| `Tobi-Assistant-0.3.0-Portable-win-x64.zip` | see `SHA256SUMS-0.3.0.txt` |
-| `Tobi-Assistant-0.3.0-android.apk` | see `SHA256SUMS-0.3.0.txt` |
-| `Tobi-Assistant-windows-ui-screenshots.zip` | see `SHA256SUMS-0.3.0.txt` |
+| `Tobi-Assistant-0.3.0-Setup.exe` | `5ca5ff5acbddc3b5585dfecc71b1b6f4b66a64ecb3572102e237cd1e46487abd` |
+| `Tobi-Assistant-0.3.0-Portable-win-x64.zip` | `fc57f79cb46cc36107a6b0483a57a29d9924fa2e5141c5a37c6984406ac711b9` |
+| `Tobi-Assistant-0.3.0-android.apk` | `e31a0617646aad24c2eda51071d5c35a08386d2b9200559c4e76d09eddd72b5e` |
+| `Tobi-Assistant-windows-ui-screenshots.zip` | `035ceec844f8ce83ac5d0f67fc631d5619a8cc82a694188aa9daefc594fc4d19` |
 
-The hashes of the published files are recorded in
-`docs/COMPLETION-REPORT-TA-MASTER-004.md` §7.
+Every file was downloaded again after publishing and matched these hashes
+(also in `SHA256SUMS-0.3.0.txt` and `docs/COMPLETION-REPORT-TA-MASTER-004.md` §7).
 
 ## Known limitations
 
