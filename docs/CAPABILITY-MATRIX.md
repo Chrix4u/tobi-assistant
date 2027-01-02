@@ -63,3 +63,4 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | 2027-01-02 | TA-004/TA-005 Braille (Milestone B) | `030ed00` |
 | 2027-01-02 | TA-006 Tobi Voice (Milestone C) | `17cbb47` | 163 .NET / 114 JVM | test candidate in next pre-release |
 | 2027-01-02 | TA-008/TA-011 formats + magnifier (Milestone D) | `4a712f8` | 170 .NET / 121 JVM | test candidate in next pre-release | 146+ .NET / Android JVM suite | test candidate in next pre-release |
+| 2027-01-02 | **v0.2.0 pre-release (test candidate)** | `24da3ab` (tag `v0.2.0`) | 170 .NET / 121 JVM | published, 5 assets verified |

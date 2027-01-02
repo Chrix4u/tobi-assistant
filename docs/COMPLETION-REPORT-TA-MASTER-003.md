@@ -4,6 +4,21 @@ For the chief architect: what was actually implemented, how it was verified,
 where it was pushed, and what is **not** done. Every statement below is
 backed by code, a test, a build log or a commit in this repository.
 
+## 0. Release
+
+**v0.2.0 — pre-release test candidate** at commit `24da3ab`:
+https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.2.0 (5 assets, every
+one downloaded and hash-verified after publishing):
+
+| Asset | SHA-256 |
+| --- | --- |
+| `Tobi-Assistant-0.2.0-android.apk` (versionCode 5, official key `d829c849…bac4`) | `31bf75a55e55ef0edf1d05703ea84e0191432bc6fc56acdc5c7a3bc83a6cd3f1` |
+| `Tobi-Assistant-0.2.0-Portable-win-x64.zip` (CI build) | `cff5f5a3d14cefa3769259f5441c7dbec5eea1e350ac3b81e721a2fcd07ae77e` |
+| `Tobi-Assistant-0.2.0-Setup.exe` (CI build) | `fabb51c7f75c94433a914ad8d955ab4947bc5fb7d8869984824134fa62999198` |
+
+All four GitHub Actions workflows (Windows, Android, Security scanning) passed
+for the tag. Previous releases v0.1.0–v0.1.3 are untouched.
+
 ## 1. Summary
 
 Four milestones were delivered on top of v0.1.3 and pushed to `main`
