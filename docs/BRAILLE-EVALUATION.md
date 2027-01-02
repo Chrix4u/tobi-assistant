@@ -114,3 +114,7 @@ eight-dot cells as PEF and confirm that BRF refuses them with an
 accessible message. These checks remain open until performed on hardware.
 Liblouis bundling, certified contracted/math translation and physical
 display support remain separate.
+
+## 8. Independent text conversion
+
+Braille → Convert on both platforms now offers two-direction offline conversion of pasted print text and Unicode Braille with explicit code selection. Input is bounded at 50,000 UTF-16 characters; the UI invalidates results on changes to avoid exporting stale data. The forward preview names unsupported characters and blocks incomplete exports and the reverse preview expressly requires checking against the original. All leading, interior and trailing paragraph breaks survive the translation. No cloud service or liblouis bundle is involved. Contracted Grade 2, mathematical Braille and hardware acceptance remain open.

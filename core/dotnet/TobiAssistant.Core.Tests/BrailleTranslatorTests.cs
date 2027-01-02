@@ -226,6 +226,35 @@ public class BrailleTranslatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => BrailleFileFormats.ToPef("test", cells, "test", 1, 1));
     }
 
+    [Theory]
+    [InlineData("\nabc\n\nxyz\n")]
+    [InlineData("\n\n")]
+    public void Translation_preserves_every_paragraph_break(string text)
+    {
+        foreach (var mode in new[]{BrailleMode.UebGrade1, BrailleMode.Computer8Dot})
+        {
+            var r = _t.Translate(text, mode);
+            Assert.Equal(text, _t.BackTranslate(r.Unicode, mode));
+        }
+    }
+
+    [Fact]
+    public void Converter_validates_input_and_labels_incomplete_translation()
+    {
+        var complete = BrailleConverter.Convert("hello", BrailleMode.UebGrade1, false);
+        Assert.Equal("⠓⠑⠇⠇⠕", complete.Output);
+        Assert.True(complete.CanExportBraille);
+        var incomplete = BrailleConverter.Convert("hello ɛ", BrailleMode.UebGrade1, false);
+        Assert.False(incomplete.CanExportBraille);
+        Assert.Contains("ɛ", incomplete.Status);
+        var back = BrailleConverter.Convert("⠓⠑⠇⠇⠕", BrailleMode.UebGrade1, true);
+        Assert.Equal("hello", back.Output);
+        Assert.False(back.CanExportBraille);
+        Assert.Throws<ArgumentException>(() => BrailleConverter.Convert("hello ⠁", BrailleMode.UebGrade1, true));
+        Assert.Throws<ArgumentException>(() => BrailleConverter.Convert("⡁", BrailleMode.UebGrade1, true));
+        Assert.Throws<ArgumentException>(() => BrailleConverter.Convert(new string('a', 50001), BrailleMode.UebGrade1, false));
+    }
+
     [Fact]
     public void Windows_keyboard_mapping_is_the_perkins_layout()
     {

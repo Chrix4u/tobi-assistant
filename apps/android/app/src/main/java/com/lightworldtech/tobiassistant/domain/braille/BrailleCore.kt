@@ -65,11 +65,11 @@ object BrailleTranslator {
         else translateUeb(text, cells, unmapped, paragraphStarts)
         val sb = StringBuilder(cells.size + paragraphStarts.size)
         var nextBreak = 1
-        for (i in cells.indices) {
-            while (nextBreak < paragraphStarts.size && paragraphStarts[nextBreak] == i && i != 0) {
+        for (i in 0..cells.size) {
+            while (nextBreak < paragraphStarts.size && paragraphStarts[nextBreak] == i) {
                 sb.append('\n'); nextBreak++
             }
-            sb.append(toUnicode(cells[i]))
+            if (i < cells.size) sb.append(toUnicode(cells[i]))
         }
         return BrailleTranslation(cells, sb.toString(), unmapped.distinct().sorted(), paragraphStarts)
     }

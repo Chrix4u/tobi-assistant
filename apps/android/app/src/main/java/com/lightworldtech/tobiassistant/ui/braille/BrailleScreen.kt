@@ -26,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,6 +56,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.core.content.FileProvider
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
+import com.lightworldtech.tobiassistant.domain.braille.BrailleConversion
+import com.lightworldtech.tobiassistant.domain.braille.BrailleConverter
 import com.lightworldtech.tobiassistant.domain.braille.BrailleCourse
 import com.lightworldtech.tobiassistant.domain.braille.BrailleEditorModel
 import com.lightworldtech.tobiassistant.domain.braille.BrailleFileFormats
@@ -98,12 +103,13 @@ fun BrailleScreen(app: TobiApplication, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(stringResource(R.string.braille_tab_write)) })
                 FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text(stringResource(R.string.braille_tab_learn)) })
+                FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text(stringResource(R.string.braille_tab_convert)) })
             }
             if (tab == 0) EditorTab(app, editor, mode, onMode = { if (mode != it) { mode = it; refresh() } }, revision, status, onEdited = ::refresh) { status = it; refresh() }
-            else LearnTab(app)
+            else if (tab == 1) LearnTab(app) else ConvertTab(app)
             if (status.isNotEmpty()) {
                 Text(
                     status,
@@ -251,6 +257,50 @@ private fun exportBraille(app: TobiApplication, translation: BrailleTranslation,
         message
     } catch (e: Exception) {
         app.getString(R.string.braille_export_failed)
+    }
+}
+
+@Composable
+private fun ConvertTab(app: TobiApplication) {
+    var input by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<BrailleConversion?>(null) }
+    var status by remember { mutableStateOf("") }
+    var toPrint by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(BrailleMode.UEB_GRADE1) }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    fun invalidate() { result = null; status = "" }
+    Text(stringResource(R.string.braille_converter_intro), modifier = Modifier.semantics { heading() })
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !toPrint, onClick = { toPrint = false; invalidate() }, label = { Text(stringResource(R.string.braille_to_cells)) })
+        FilterChip(selected = toPrint, onClick = { toPrint = true; invalidate() }, label = { Text(stringResource(R.string.braille_to_print)) })
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = mode == BrailleMode.UEB_GRADE1, onClick = { mode = BrailleMode.UEB_GRADE1; invalidate() }, label = { Text(stringResource(R.string.braille_mode_ueb)) })
+        FilterChip(selected = mode == BrailleMode.COMPUTER_8_DOT, onClick = { mode = BrailleMode.COMPUTER_8_DOT; invalidate() }, label = { Text(stringResource(R.string.braille_mode_computer)) })
+    }
+    OutlinedTextField(value = input, onValueChange = { input = it; invalidate() },
+        label = { Text(stringResource(R.string.braille_converter_input)) }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 8)
+    OutlinedButton(onClick = {
+        invalidate()
+        try { result = BrailleConverter.convert(input, mode, toPrint); status = result!!.status }
+        catch (e: IllegalArgumentException) { status = e.message ?: context.getString(R.string.braille_export_failed) }
+        app.speaker.speakAnnouncement(status, interrupt = true)
+    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.braille_convert_now)) }
+    if (status.isNotEmpty()) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    result?.let { converted ->
+        OutlinedTextField(value = converted.output, onValueChange = {}, readOnly = true, minLines = 3, maxLines = 8,
+            label = { Text(stringResource(R.string.braille_converter_result)) }, modifier = Modifier.fillMaxWidth())
+        TextButton(enabled = toPrint || converted.canExportBraille, onClick = {
+            clipboard.setText(AnnotatedString(converted.output)); status = context.getString(R.string.braille_result_copied)
+            app.speaker.speakAnnouncement(status, interrupt = true)
+        }) { Text(stringResource(R.string.braille_copy_result)) }
+        if (toPrint) TextButton(onClick = { app.speaker.speakAnnouncement(converted.output, interrupt = true) }) { Text(stringResource(R.string.braille_speak)) }
+        if (converted.canExportBraille) {
+            val translation = converted.translation!!
+            TextButton(enabled = translation.cells.all { it < 64 }, onClick = { status = exportBraille(app, translation, "brf") }) { Text(stringResource(R.string.braille_export_brf)) }
+            TextButton(onClick = { status = exportBraille(app, translation, "pef") }) { Text(stringResource(R.string.braille_export_pef)) }
+        }
     }
 }
 
