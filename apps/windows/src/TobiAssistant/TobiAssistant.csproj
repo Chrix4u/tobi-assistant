@@ -12,7 +12,7 @@
     <RootNamespace>TobiAssistant.Windows</RootNamespace>
     <AssemblyName>TobiAssistant</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Company>Lightworld Technologies Limited</Company>
     <Product>Tobi Assistant</Product>
     <Description>Tobi Assistant — Your Intelligent Accessibility Companion (Windows pilot)</Description>

@@ -30,6 +30,23 @@ Executed after the last source edit, from the repository root. Quoted from the a
 
 **Not performed:** rows R1–R20 (`docs/SCREEN-READER-EVALUATION.md` §10).
 
+## 0.3.0 work in progress — Windows interface corrections (2 January 2027)
+
+Executed on the GitHub-hosted Windows 11 runner (build 26100) for commit
+`75c1318` (`Windows CI` run 53307973875). The render harness lays out the real
+WPF windows offscreen and renders them with the software renderer; its full
+output is `docs/WINDOWS-UI-RENDERS-REPORT.md`.
+
+| Area | Tests | Result |
+| --- | --- | --- |
+| Date ranges (.NET + Kotlin twin) | 3 + 3: reversed / open / one-sided ranges, exact message text in two cultures, inclusive end to the last millisecond, query boundaries | PASSED |
+| Page following (.NET + Kotlin twin) | 7 + 7: follow, manual browsing detaches, reading returning re-attaches, browsing to the reading page re-attaches, return / enabling follow, follow off, clamping | PASSED |
+| Sidebar states (.NET + Kotlin twin) | 1 + 1: cycle and parse | PASSED |
+| Totals | .NET **236 passed / 1 skipped** (liblouis adapter skips itself without liblouis); Android **180 passed / 0 failed**; lint **0 errors** (65 warnings / 5 information, baseline); Windows build **0 warnings** | see below |
+| Windows UI regression renders (real WPF layout, offscreen) | **238 checks passed, 0 failed**, 30 renders: documents at 940 × 600 / 940 × 480 / 1280 × 860 / 1920 × 1080, 150 % and 200 % font, 200 % density, dark and high contrast, typed dates, reversed range, a 31-document library; navigation expanded / compact / hidden at two sizes; reader following / detached / panels collapsed / distraction-free / minimum size / high contrast | PASSED |
+
+**Not performed:** every interactive row W21–W30 (`docs/SCREEN-READER-EVALUATION.md` §11) — no keyboard, mouse, screen reader, audio device or physical display was involved; see `docs/WINDOWS-UI-CORRECTIONS.md`.
+
 **0.2.0 (v0.2.0, test candidate) final numbers:** .NET 170 passed / 1 skipped (liblouis adapter skips itself without liblouis), Android 121/121, lint 0 errors (65 warnings / 5 information = 0.1.3 baseline), Windows 0 warnings. The 0.2.0 APK: 58 737 803 B, SHA-256 `31bf75a55e55ef0edf1d05703ea84e0191432bc6fc56acdc5c7a3bc83a6cd3f1`, versionCode 5, signer cert `d829c849…bac4` (official key), permissions `CAMERA` + `RECORD_AUDIO` only.
 
 ## Milestone A — Tobi Screen (TA-002 / TA-003), 2 January 2027 (post-v0.1.3, unreleased)

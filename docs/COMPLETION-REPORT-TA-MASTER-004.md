@@ -8,6 +8,12 @@ never means **verified on hardware**.
 
 ## 0. Release
 
+**v0.3.0 — pre-release test candidate** (tag `v0.3.0`)
+(tag `v0.3.0`): https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.3.0
+— the TA-MASTER-004 P1 screen-reader extensions and the Windows interface
+corrections. Four assets, every one downloaded again and hash-verified after
+publishing (§7).
+
 **v0.2.1 — corrected pre-release test candidate** at commit `04a467d`
 (tag `v0.2.1`): https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.2.1
 — corrects the seven P0 findings of the independent review against v0.2.0.
@@ -28,7 +34,8 @@ after publishing: still a pre-release with its five original assets).
 | Priority | Directive | Status |
 | --- | --- | --- |
 | **P0** | Correct the independent review findings (7 items) | **Implemented, unit-tested on both platforms, published as v0.2.1 (test candidate).** Not yet exercised with a microphone or screen reader on hardware. |
-| P1 | Strengthen the system-wide screen reader (review cursor, notifications, startup behaviour, gestures, browser/Office navigation…) | **Implemented (test candidate) after v0.2.1 on `main`; not yet released, not run on hardware.** Details: `docs/SCREEN-READER-EVALUATION.md` §10. Landmarks are not mapped (no adapter API). |
+| P1 | Strengthen the system-wide screen reader (review cursor, notifications, startup behaviour, gestures, browser/Office navigation…) | **Implemented, unit-tested on both platforms, published in v0.3.0 (test candidate); not run on hardware.** Details: `docs/SCREEN-READER-EVALUATION.md` §10. Landmarks are not mapped (no adapter API). |
+| — | Windows interface corrections (date pickers, collapsible navigation, collapsible reader controls and distraction-free reading, Original view following the reading page, responsive layout) | **Implemented, verified by 238 offscreen render checks on a Windows 11 runner, published in v0.3.0 (test candidate); no interactive session yet.** Details: `docs/WINDOWS-UI-CORRECTIONS.md`. |
 | P2 | Complete Braille (liblouis strategy, Grade 2, math, Braille-to-text, displays, BRF/PEF validation, Ghanaian tables) | **Not started.** Needs the owner's licence decision on bundling liblouis (LGPL-2.1+) before any distribution — no third-party component was added. |
 | P3 | Tobi Vision / Accessibility Lens | **Not started.** Needs an on-device model decision; external AI would be optional and specifically authorised. |
 | P4 | Tobi AI and Tobi Learn | **Not started.** |
@@ -67,8 +74,8 @@ production-ready).
 
 ## 4. What is NOT done (no placeholders shipped)
 
-- No P1–P7 functionality was implemented in this release. Nothing in the
-  repository claims otherwise (`docs/CAPABILITY-MATRIX.md`).
+- No P2–P7 functionality has been implemented. Nothing in the repository
+  claims otherwise (`docs/CAPABILITY-MATRIX.md`).
 - Voice bulk deletion is **disabled**, not verified — it stays disabled until
   the complete confirmation mechanism has been exercised on hardware.
 - No microphone, recogniser, keyboard-hook or focus path has been run on a
@@ -82,6 +89,8 @@ production-ready).
 | --- | --- |
 | V1–V17 (push-to-talk release, limits, cancel, binding, bulk deletion refused, on-device-only availability) | `docs/VOICE-COMMANDS.md` §5 |
 | W12–W15 (fail-closed echo, unreadable focus, hide-password toggle, fast typing) | `docs/SCREEN-READER-EVALUATION.md` §9 |
+| R1–R20 (review cursor, tables, notifications, windows list, background operation, gestures, two-step stop) | `docs/SCREEN-READER-EVALUATION.md` §10 |
+| W21–W30 (date fields with a screen reader, navigation states and focus, reader panels, Original view following, display scaling and font size) | `docs/SCREEN-READER-EVALUATION.md` §11 |
 | All earlier rows (W1–W11, A1–A11, B/V/F/M, §1C) | unchanged, still open |
 
 ## 6. Documents added or revised
@@ -90,3 +99,12 @@ production-ready).
 `docs/SCREEN-READER-EVALUATION.md` §9 (new), `docs/TEST-RESULTS.md`,
 `docs/CAPABILITY-MATRIX.md`, `docs/KNOWN-LIMITATIONS.md` #35,
 `docs/USER-GUIDE.md` (Tobi Voice section), this report.
+
+## 7. v0.3.0 — assets and hashes
+
+Published as a **pre-release** from tag `v0.3.0`; the Windows installer and
+portable zip were built by `Windows CI`, the APK locally with the official
+key, the renders by the `Windows UI regression renders` job. The SHA-256 of
+every asset, verified by downloading the published files again, is recorded
+in the first commit after the tag on `main` (the release commit cannot
+contain the hashes of files built from it).
