@@ -257,6 +257,19 @@
     <string name="onboarding_screen_body">Tobi can also read other applications aloud as a screen reader. It is off by default. If you want it, turn on “Tobi Screen” in Android accessibility settings — you can turn it off there at any time, and TalkBack is never disabled.</string>
     <string name="onboarding_screen_action">Open accessibility settings (optional)</string>
     <string name="onboarding_start">Get started</string>
+    <!-- TA-011 Access: low-vision magnifier -->
+    <string name="home_magnifier">Magnifier</string>
+    <string name="home_magnifier_hint">Turn the phone into a magnifier: zoom up to five times, invert colours, use the torch</string>
+    <string name="magnifier_title">Magnifier</string>
+    <string name="magnifier_zoom">Zoom %1$s times</string>
+    <string name="magnifier_zoom_slider">Magnification</string>
+    <string name="magnifier_invert">Invert colours</string>
+    <string name="magnifier_grayscale">Grayscale</string>
+    <string name="magnifier_torch_on">Torch on</string>
+    <string name="magnifier_torch_off">Torch off</string>
+    <string name="magnifier_switch_camera">Switch camera</string>
+    <string name="magnifier_allow_camera">Allow camera for the magnifier</string>
+    <string name="magnifier_camera_error">The camera is not available. Check that another app is not using it.</string>
     <!-- TA-006 Tobi Voice (push-to-talk) -->
     <string name="voice_hold_to_talk">Hold to talk — speak a command, then release</string>
     <string name="voice_listening">Listening — speak, then release.</string>

@@ -30,10 +30,10 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | Braille hardware (TA-005) | `IBrailleDisplay`, `SimulatedBrailleDisplay`, display router (window, cursor, routing/dot keys) | Implemented (simulated) | Implemented (core) | 3 + 3 router tests | No physical adapter yet — no compatibility claimed |
 | Voice (TA-006) | Fixed offline command registry (27 commands), push-to-talk (hold only), sensitive-action confirmation with expiry, document/external text never parsed as commands, ducking of Tobi's own speech | **Test candidate** | **Test candidate** | 17 .NET + 7 Kotlin tests | Recogniser accuracy untested on devices (`docs/VOICE-COMMANDS.md`); Android adds a runtime-requested microphone permission |
 | Vision (TA-007) | User-initiated local image description | Not implemented | Not implemented | — | |
-| Learn (TA-008) | Library, STEM, additional formats | Not implemented | Not implemented | — | PDF/TXT today via Reader |
+| Learn (TA-008) | Document formats: DOCX, XLSX, PPTX, HTML, EPUB, TXT/MD extracted with roles (heading / list item / table row) and imported on both platforms | **Test candidate** | **Test candidate** | 7 .NET + 7 Kotlin fixture tests | Legacy .doc/.xls/.ppt, comments, footnotes, DRM EPUB not read; no tutoring/STEM modules yet (`docs/FORMATS-AND-ACCESS.md`) |
 | Work & Connect (TA-009) | Productivity tools | Not implemented | Not implemented | — | |
 | Navigate (TA-010) | Wayfinding | Not implemented | Not implemented | — | |
-| Access & Education (TA-011) | Low vision, Education Edition, Ghana localisation | Not implemented | Not implemented | — | |
+| Access & Education (TA-011) | Low vision: Android camera magnifier (zoom 1×–5×, invert, grayscale, torch, camera switch) | Not implemented | **Test candidate** | compiled; no automated UI test | Education Edition and Ghanaian language/Braille tables not implemented |
 | macOS / iOS (TA-012) | Architecture only | — | — | — | core is platform-neutral by design |
 
 ## Cross-cutting requirements

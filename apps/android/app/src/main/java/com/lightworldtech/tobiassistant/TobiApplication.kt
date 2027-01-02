@@ -72,6 +72,7 @@ class TobiApplication : Application() {
         if (summary.repairedPages > 0) {
             parts.add(getString(com.lightworldtech.tobiassistant.R.string.summary_repaired_pages, summary.repairedPages))
         }
+        parts.addAll(summary.notes)
         return parts.joinToString(" ")
     }
 }

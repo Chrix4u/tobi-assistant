@@ -38,7 +38,12 @@ class HomeViewModel(private val app: TobiApplication) : ViewModel() {
             it.lastPathSegment?.contains(".pdf", ignoreCase = true) == true ||
                 context.contentResolver.getType(it) == "application/pdf"
         }
-        val images = uris.filterNot { it in pdfs }
+        val texts = uris.filter { uri ->
+            com.lightworldtech.tobiassistant.domain.formats.RichTextExtractor.isSupported(
+                (app as Context).contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            )
+        }
+        val images = uris.filterNot { it in pdfs || it in texts }
 
         viewModelScope.launch {
             var last: ImportResult? = null
@@ -47,6 +52,9 @@ class HomeViewModel(private val app: TobiApplication) : ViewModel() {
                     last = withContext(Dispatchers.IO) {
                         app.documents.importPdf(pdf, listener())
                     }
+                }
+                for (text in texts) {
+                    last = withContext(Dispatchers.IO) { app.documents.importTextFile(text, listener()) }
                 }
                 if (images.isNotEmpty()) {
                     last = withContext(Dispatchers.IO) {

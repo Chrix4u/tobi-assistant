@@ -161,6 +161,47 @@ public sealed class ImportService : IDisposable
 
     // ------------------------------------------------------------------ PDFs
 
+    /// <summary>
+    /// TA-008: Word, Excel, PowerPoint, HTML, EPUB and plain-text files. Each extracted block
+    /// (paragraph / heading / list item / table row) becomes a layout block so the reader
+    /// announces its role; flowing text is paginated by the extractor.
+    /// </summary>
+    public ImportResult ImportTextFile(string path, IProgress progress)
+    {
+        if (!TobiAssistant.Core.Formats.RichTextExtractor.IsSupported(path))
+            throw new ImportException("This file type is not supported.");
+        progress.Report("Reading " + Path.GetFileName(path));
+        var extracted = TobiAssistant.Core.Formats.RichTextExtractor.Extract(path, File.ReadAllBytes(path));
+        if (extracted.Pages.Count == 0)
+            throw new ImportException(extracted.Warnings.FirstOrDefault() ?? "No readable text was found in the file.");
+        var documentId = _library.InsertDocument(extracted.Title, "text", extracted.Pages.Count, Path.GetFileName(path));
+        var dir = StoragePaths.DocumentDir(documentId);
+        var summary = new ImportSummary { TotalPages = extracted.Pages.Count };
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.Copy(path, Path.Combine(dir, "original" + Path.GetExtension(path).ToLowerInvariant()), overwrite: true);
+            for (var i = 0; i < extracted.Pages.Count; i++)
+            {
+                var page = extracted.Pages[i];
+                var blocks = page.Blocks.Select(b => new TobiAssistant.Core.LayoutBlock(b.Kind, b.Text, 0)).ToList();
+                var raw = string.Join("\n\n", page.Blocks.Select(b => b.Text));
+                var layout = TobiAssistant.Core.PageLayoutJson.Encode(
+                    new TobiAssistant.Core.PageLayout(raw, new List<TobiAssistant.Core.LayoutLine>(), blocks), 595, 842);
+                if (raw.Trim().Length == 0) summary.EmptyPages++;
+                _library.InsertPage(documentId, i, raw, null, null, 0, 0, layout, fromOcr: false);
+            }
+            summary.Notes.AddRange(extracted.Warnings);
+            _library.SyncFts(documentId);
+        }
+        catch (Exception e) when (e is IOException)
+        {
+            _library.DeleteDocument(documentId);
+            throw;
+        }
+        return new ImportResult(documentId, summary);
+    }
+
     public ImportResult ImportPdf(string pdfPath, IProgress progress) =>
         ImportOrReprocessPdf(pdfPath, null, progress);
 

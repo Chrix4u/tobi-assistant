@@ -62,6 +62,7 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onHelp: () -> Unit,
     onBraille: () -> Unit = {},
+    onMagnifier: () -> Unit = {},
     shareIntakeState: com.lightworldtech.tobiassistant.ShareIntake.State =
         com.lightworldtech.tobiassistant.ShareIntake.State.Idle,
     onShareIntakeConsumed: () -> Unit = {}
@@ -263,6 +264,13 @@ fun HomeScreen(
                 body = stringResource(R.string.home_braille_hint),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onBraille
+            )
+            // TA-011 Access (low vision): camera magnifier
+            ActionCard(
+                title = stringResource(R.string.home_magnifier),
+                body = stringResource(R.string.home_magnifier_hint),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onMagnifier
             )
 
             if (statusText.isNotEmpty()) {

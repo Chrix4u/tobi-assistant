@@ -81,6 +81,25 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## Word, Excel, PowerPoint, HTML and EPUB documents (test candidate, after 0.1.3)
+
+Tobi now reads more than PDFs and photos. Open a **.docx**, **.xlsx**, **.pptx**,
+**.html**, **.epub** or **.txt** file the same way: Windows — Open document;
+Android — the file picker or share/Open with Tobi. Tobi reads the text in
+order and tells you what is a heading, a list item or a table row. Excel
+sheets become one page per sheet; PowerPoint slides one page per slide; EPUB
+chapters one page per chapter. The original file is kept.
+
+Older Office files (.doc, .xls, .ppt), comments, footnotes and protected
+e-books are not read yet — Tobi says so instead of showing an empty document.
+
+## Magnifier (Android, test candidate, after 0.1.3)
+
+On the Home screen, **Magnifier** turns the phone into a magnifier: a slider
+zooms from 1 to 5 times, **Invert colours** and **Grayscale** improve
+contrast, **Torch** lights the LED, and you can switch to the front camera.
+Nothing is saved and nothing leaves the phone.
+
 ## Tobi Voice — speak a command (test candidate, after 0.1.3)
 
 Tobi can take a short spoken command. It listens **only while you hold the

@@ -38,6 +38,8 @@ public sealed class ImportSummary
     public int HybridPages { get; set; }
     /// <summary>TA-001A §1: pages whose broken text layer was re-read with OCR.</summary>
     public int RepairedPages { get; set; }
+    /// <summary>TA-008: extraction warnings from text formats (DOCX/XLSX/PPTX/HTML/EPUB), reported to the user.</summary>
+    public List<string> Notes { get; set; } = new();
 
     public bool HasIssues => UnreadablePages > 0 || EmptyPages > 0 ||
                              LowConfidencePages > 0 || RepairedPages > 0;
@@ -50,6 +52,7 @@ public sealed class ImportSummary
         LowConfidencePages += other.LowConfidencePages;
         HybridPages += other.HybridPages;
         RepairedPages += other.RepairedPages;
+        Notes.AddRange(other.Notes);
         return this;
     }
 }

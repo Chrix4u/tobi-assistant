@@ -24,6 +24,18 @@ All commands were executed in the release build environment on 2 January
 the actual runs; nothing is simulated. Device-only acceptance rows are in
 `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C and are NOT claimed here.
 
+## Milestone D — Document formats (TA-008) and magnifier (TA-011), 2 January 2027 (post-v0.1.3, unreleased)
+
+| Check | Result |
+| --- | --- |
+| .NET Core unit tests | **170 PASSED, 1 SKIPPED** (7 new extractor cases over committed DOCX/XLSX/PPTX/HTML/EPUB/TXT fixtures: roles, sheets, slides, spine, warnings, pagination) |
+| Android JVM unit tests | **121/121 PASSED** across 18 classes (7 new Kotlin twin cases on the same fixtures) |
+| Android lint | **PASSED, 0 errors** (65 warnings, 5 information — baseline; no warnings in the new files) |
+| Android release build | **PASSED** — APK 58 737 803 B, SHA-256 `bc9c671b19922c15f50ca47b4eb0d5d107122844ab67d4918686a40dea9864c4`, signer cert `d829c849…bac4` |
+| Windows build | **PASSED, 0 warnings** (text-format import in the Open document flow; file dialog filter extended) |
+
+**Not performed:** importing real Office files from the pilot user; using the magnifier on a phone. See `docs/FORMATS-AND-ACCESS.md` §4.
+
 ## Milestone C — Tobi Voice (TA-006), 2 January 2027 (post-v0.1.3, unreleased)
 
 | Check | Result |

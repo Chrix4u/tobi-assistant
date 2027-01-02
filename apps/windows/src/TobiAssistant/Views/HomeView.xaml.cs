@@ -74,9 +74,9 @@ public partial class HomeView : UserControl
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Choose images or a PDF to read",
+            Title = "Choose documents, images or a PDF to read",
             Multiselect = true,
-            Filter = "Readable documents (*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff;*.bmp)|*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff;*.bmp|All files (*.*)|*.*"
+            Filter = "Readable documents (*.pdf;*.docx;*.xlsx;*.pptx;*.html;*.htm;*.epub;*.txt;*.md;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff;*.bmp)|*.pdf;*.docx;*.xlsx;*.pptx;*.html;*.htm;*.epub;*.txt;*.md;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff;*.bmp|All files (*.*)|*.*"
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -89,12 +89,17 @@ public partial class HomeView : UserControl
             try
             {
                 ImportResult? last = null;
-                var images = files.Where(f => !f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
                 var pdfs = files.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
+                var texts = files.Where(TobiAssistant.Core.Formats.RichTextExtractor.IsSupported).ToArray();
+                var images = files.Where(f => !f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !TobiAssistant.Core.Formats.RichTextExtractor.IsSupported(f)).ToArray();
                 var progress = new WindowProgress(window);
                 foreach (var pdf in pdfs)
                 {
                     last = _services.Import.ImportPdf(pdf, progress);
+                }
+                foreach (var text in texts)
+                {
+                    last = _services.Import.ImportTextFile(text, progress);
                 }
                 if (images.Length > 0)
                 {
@@ -135,6 +140,7 @@ public partial class HomeView : UserControl
             parts.Add($"{summary.HybridPages} page(s) also contained text in embedded images.");
         if (summary.RepairedPages > 0)
             parts.Add($"{summary.RepairedPages} page(s) had an unreadable text layer and were re-read with character recognition.");
+        parts.AddRange(summary.Notes);
         return string.Join(" ", parts);
     }
 

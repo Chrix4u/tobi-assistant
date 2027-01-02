@@ -250,6 +250,51 @@ class DocumentRepository(
         return bestResult to bestBitmap
     }
 
+    /**
+     * TA-008: Word, Excel, PowerPoint, HTML, EPUB and plain-text files. Every extracted
+     * block becomes a layout block so the reader announces headings and list items.
+     */
+    suspend fun importTextFile(uri: Uri, progress: ProgressListener): ImportResult {
+        val name = guessTitle(uri) ?: "document.txt"
+        if (!com.lightworldtech.tobiassistant.domain.formats.RichTextExtractor.isSupported(name)) {
+            throw ImportException(context.getString(R.string.import_unsupported_type))
+        }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw ImportException(context.getString(R.string.import_empty_file))
+            val extracted = com.lightworldtech.tobiassistant.domain.formats.RichTextExtractor.extract(name, bytes)
+            if (extracted.pages.isEmpty()) {
+                throw ImportException(extracted.warnings.firstOrNull() ?: context.getString(R.string.import_empty_file))
+            }
+            val docId = createDocumentShell(extracted.title, "text", extracted.pages.size, name)
+            val dir = documentDir(docId)
+            try {
+                dir.mkdirs()
+                File(dir, "original" + name.substringAfterLast('.', ".txt").lowercase()).writeBytes(bytes)
+                val summary = ImportSummary().apply { totalPages = extracted.pages.size }
+                val entities = extracted.pages.mapIndexed { i, page ->
+                    progress.onPage(i + 1, extracted.pages.size)
+                    val raw = page.blocks.joinToString("\n\n") { it.text }
+                    if (raw.isBlank()) summary.emptyPages++
+                    val layout = com.lightworldtech.tobiassistant.domain.TextLayoutEngine.PageLayout(
+                        raw, emptyList(), page.blocks.map { com.lightworldtech.tobiassistant.domain.LayoutBlock(it.kind, it.text, 0) }
+                    )
+                    PageEntity(
+                        documentId = docId, pageIndex = i, text = raw,
+                        layoutJson = PageLayoutJson.encode(layout, 595.0, 842.0), fromOcr = false
+                    )
+                }
+                db.pageDao().insertPages(entities)
+                syncFts(docId)
+                summary.notes.addAll(extracted.warnings)
+                ImportResult(docId, summary)
+            } catch (e: Exception) {
+                cleanupFailedImport(docId)
+                throw e
+            }
+        }
+    }
+
     suspend fun importPdf(uri: Uri, progress: ProgressListener): ImportResult {
         // Copy to a private file first: PdfRenderer and PDFBox both need a
         // seekable local file, and SAF streams are not reliably seekable.

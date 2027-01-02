@@ -34,3 +34,18 @@ Automated ground truth for `legal_court.pdf` is asserted by
 `TextLayoutEngineTests.Court_fixture_headings_parties_and_clauses_reconstruct_exactly`
 (.NET) and `TextLayoutEngineTest.court_structure_reconstructs_exactly` (Kotlin
 twin) — the device run verifies the same outcome through the real importer.
+
+## Format fixtures (`tests/fixtures/formats/`, TA-008)
+
+Generated minimal files (Python `zipfile`), fictional Ghanaian content. Expected
+extraction is asserted exactly in `RichTextExtractorTests.cs` and
+`RichTextExtractorTest.kt`.
+
+| File | Content | Expected |
+| --- | --- | --- |
+| `sample.docx` | Title "Lease Agreement", Heading 1 "1. Parties", one paragraph, three numbered items (one with GH¢), a 2×2 table, a tab run | 9 blocks: Heading, Heading, Paragraph, 3 × ListItem, 2 table rows as ListItem ("Item \| Amount", "Rent \| 2,000.00"), Paragraph "After a tab" |
+| `sample.xlsx` | Sheet "Rent" (shared strings, numbers, inline string) and "Notes" | "Sheet: Rent" + 3 rows; "Sheet: Notes" + "Kept for & signed" |
+| `sample.pptx` | 2 slides | "Slide 1"/"Slide 2", first paragraph of each slide is a Heading |
+| `sample.html` | title, heading, inline markup, list, table, `<script>` | 7 blocks; script and style content never extracted |
+| `sample.epub` | container → OPF (title "Tenancy Handbook", 2 chapters + 1 missing spine item) | 2 pages "Chapter One"/"Chapter Two" (title from `<title>`, duplicate h1 not repeated), warning "A chapter listed in the book was not found." |
+| `sample.txt` | two paragraphs | 2 Paragraph blocks |

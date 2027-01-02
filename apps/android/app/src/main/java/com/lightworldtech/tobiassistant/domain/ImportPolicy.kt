@@ -36,6 +36,9 @@ class ImportSummary {
     /** TA-001A §1: pages whose broken text layer was re-read with OCR. */
     var repairedPages: Int = 0
 
+    /** TA-008: extraction warnings from text formats (DOCX/XLSX/PPTX/HTML/EPUB). */
+    val notes: MutableList<String> = mutableListOf()
+
     val hasIssues: Boolean
         get() = unreadablePages > 0 || emptyPages > 0 || lowConfidencePages > 0 || repairedPages > 0
 
@@ -46,6 +49,7 @@ class ImportSummary {
         lowConfidencePages += other.lowConfidencePages
         hybridPages += other.hybridPages
         repairedPages += other.repairedPages
+        notes.addAll(other.notes)
         return this
     }
 }

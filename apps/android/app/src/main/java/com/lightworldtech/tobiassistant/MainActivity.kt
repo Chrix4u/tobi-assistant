@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
             "Camera" -> Screen.Camera
             "Help" -> Screen.Help
             "Braille" -> Screen.Braille
+            "Magnifier" -> Screen.Magnifier
             "Reader" -> Screen.Reader(screenDocId)
             else -> Screen.Home
         }
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
                 is Screen.Camera -> { screenTag = "Camera"; screenDocId = 0 }
                 is Screen.Help -> { screenTag = "Help"; screenDocId = 0 }
                 is Screen.Braille -> { screenTag = "Braille"; screenDocId = 0 }
+                is Screen.Magnifier -> { screenTag = "Magnifier"; screenDocId = 0 }
                 is Screen.Reader -> { screenTag = "Reader"; screenDocId = next.documentId }
             }
         }
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
                 onSettings = { navigate(Screen.Settings) },
                 onHelp = { navigate(Screen.Help) },
                 onBraille = { navigate(Screen.Braille) },
+                onMagnifier = { navigate(Screen.Magnifier) },
                 shareIntakeState = app.shareIntake.state.collectAsState().value,
                 onShareIntakeConsumed = { app.shareIntake.consume() })
             is Screen.Documents -> DocumentsScreen(app = app, onOpen = { navigate(Screen.Reader(it)) },
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 onCancelled = { navigate(Screen.Home) })
             is Screen.Help -> HelpScreen(app = app, onBack = { navigate(Screen.Home) })
             is Screen.Braille -> com.lightworldtech.tobiassistant.ui.braille.BrailleScreen(app = app, onBack = { navigate(Screen.Home) })
+            is Screen.Magnifier -> com.lightworldtech.tobiassistant.ui.magnifier.MagnifierScreen(app = app, onBack = { navigate(Screen.Home) })
             is Screen.Reader -> ReaderScreen(app = app, documentId = s.documentId, onBack = { navigate(Screen.Documents) },
                 onGoHome = { navigate(Screen.Home) }, onOpenSettings = { navigate(Screen.Settings) },
                 onOpenHelp = { navigate(Screen.Help) }, onOpenBraille = { navigate(Screen.Braille) })        }
@@ -171,5 +175,6 @@ sealed class Screen {
     data object Camera : Screen()
     data object Help : Screen()
     data object Braille : Screen()
+    data object Magnifier : Screen()
     data class Reader(val documentId: Long) : Screen()
 }

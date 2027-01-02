@@ -178,3 +178,14 @@ are marked accordingly.
     push-to-talk). It is requested only when the talk button is first held,
     the microphone is open only while the button is held, nothing is recorded,
     and the app still has no internet permission.
+
+## Document formats and access notes (TA-008 / TA-011)
+
+35. **Office and EPUB reading is text-only.** DOCX, XLSX, PPTX, HTML, EPUB
+    and TXT are read with their structure (headings, list items, table rows);
+    legacy `.doc/.xls/.ppt`, comments, footnotes, text boxes and images inside
+    Office files, and DRM-protected EPUBs are not read. See
+    `docs/FORMATS-AND-ACCESS.md`.
+36. **The magnifier is Android-only** and has no freeze-frame; Windows users
+    should use the built-in Windows Magnifier.
+37. **No Education Edition and no Ghanaian language packs** yet (TA-011).
