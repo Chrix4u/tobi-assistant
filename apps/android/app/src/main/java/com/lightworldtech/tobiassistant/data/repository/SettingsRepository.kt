@@ -42,7 +42,11 @@ data class TobiSettings(
     val screenPunctuation: String = "Some",
     /** Off | Characters | Words | CharactersAndWords — transient, never in password fields. */
     val screenEcho: String = "Off",
-    val screenAnnounceWindows: Boolean = true
+    val screenAnnounceWindows: Boolean = true,
+    /** P1: speak notifications from other apps (public content only). Off by default — notifications can carry one-time codes. */
+    val screenAnnounceNotifications: Boolean = false,
+    /** P1: customized gesture map "Gesture=Action;…" (see BindingMap). Empty = defaults. Mute/stop/activate gestures are reserved. */
+    val screenGestures: String = ""
 )
 
 class SettingsRepository(context: Context) {
@@ -80,7 +84,9 @@ class SettingsRepository(context: Context) {
             screenVerbosity = prefs.getString(KEY_SCREEN_VERBOSITY, "Medium") ?: "Medium",
             screenPunctuation = prefs.getString(KEY_SCREEN_PUNCTUATION, "Some") ?: "Some",
             screenEcho = prefs.getString(KEY_SCREEN_ECHO, "Off") ?: "Off",
-            screenAnnounceWindows = prefs.getBoolean(KEY_SCREEN_WINDOWS, true)
+            screenAnnounceWindows = prefs.getBoolean(KEY_SCREEN_WINDOWS, true),
+            screenAnnounceNotifications = prefs.getBoolean(KEY_SCREEN_NOTIFICATIONS, false),
+            screenGestures = prefs.getString(KEY_SCREEN_GESTURES, "") ?: ""
         )
     }
 
@@ -110,6 +116,8 @@ class SettingsRepository(context: Context) {
             .putString(KEY_SCREEN_PUNCTUATION, next.screenPunctuation)
             .putString(KEY_SCREEN_ECHO, next.screenEcho)
             .putBoolean(KEY_SCREEN_WINDOWS, next.screenAnnounceWindows)
+            .putBoolean(KEY_SCREEN_NOTIFICATIONS, next.screenAnnounceNotifications)
+            .putString(KEY_SCREEN_GESTURES, next.screenGestures)
             .apply()
         _settings.value = next
     }
@@ -131,5 +139,7 @@ class SettingsRepository(context: Context) {
         const val KEY_SCREEN_PUNCTUATION = "screen_punctuation"
         const val KEY_SCREEN_ECHO = "screen_echo"
         const val KEY_SCREEN_WINDOWS = "screen_announce_windows"
+        const val KEY_SCREEN_NOTIFICATIONS = "screen_announce_notifications"
+        const val KEY_SCREEN_GESTURES = "screen_gestures"
     }
 }

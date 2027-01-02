@@ -13,7 +13,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import com.lightworldtech.tobiassistant.data.repository.TobiSettings
+import com.lightworldtech.tobiassistant.domain.screen.BindingMap
+import com.lightworldtech.tobiassistant.domain.screen.ScreenAction
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -23,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,9 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -627,8 +633,23 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                         onCheckedChange = { on -> app.settings.update { it.copy(screenAnnounceWindows = on) } }
                     )
                 }
-                Text(stringResource(R.string.settings_screen_gestures), style = MaterialTheme.typography.bodyLarge)
-                Text(stringResource(R.string.settings_screen_gestures_text), style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        stringResource(R.string.settings_screen_notifications),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = settings.screenAnnounceNotifications,
+                        onCheckedChange = { on -> app.settings.update { it.copy(screenAnnounceNotifications = on) } }
+                    )
+                }
+                Text(stringResource(R.string.settings_screen_notifications_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                GestureSettings(app = app, settings = settings, onChange = { newMap -> app.settings.update { it.copy(screenGestures = newMap) } })
             }
 
             SettingsSection(stringResource(R.string.settings_privacy)) {
@@ -690,6 +711,84 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
 }
 
 /** True when Android lists [TobiAccessibilityService] among the enabled accessibility services. */
+/**
+ * TA-MASTER-004 P1: customizable Tobi Screen gestures. Six gestures can be re-bound; the
+ * mute, stop and activate gestures are reserved (see [BindingMap]) so the user always has a
+ * recovery path. Assigning an action that another gesture holds swaps the two.
+ */
+@Composable
+private fun GestureSettings(app: TobiApplication, settings: TobiSettings, onChange: (String) -> Unit) {
+    val map = remember(settings.screenGestures) { BindingMap.parse(settings.screenGestures) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var announce by remember { mutableStateOf("") }
+    Text(stringResource(R.string.settings_screen_gestures), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.settings_screen_gestures_text), style = MaterialTheme.typography.bodyMedium)
+    for (gesture in BindingMap.CUSTOMIZABLE) {
+        val label = stringResource(gestureLabel(gesture))
+        val action = map.actionFor(gesture)
+        Text(
+            text = "$label: ${ScreenAction.nameOf(action)}",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { editing = gesture }
+                .padding(vertical = 8.dp)
+                .semantics { contentDescription = "$label, ${ScreenAction.nameOf(action)}. Tap to change." }
+        )
+    }
+    editing?.let { gesture ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(stringResource(gestureLabel(gesture))) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (action in BindingMap.CUSTOMIZABLE_ACTIONS.sortedBy { ScreenAction.nameOf(it) }) {
+                        val current = action == map.actionFor(gesture)
+                        Text(
+                            text = (if (current) "✓ " else "") + ScreenAction.nameOf(action),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val updated = BindingMap.parse(settings.screenGestures)
+                                    val error = updated.bind(gesture, action)
+                                    if (error == null) { onChange(updated.serialize()); announce = ScreenAction.nameOf(action) }
+                                    else announce = error
+                                    editing = null
+                                }
+                                .padding(vertical = 8.dp)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    contentDescription = ScreenAction.nameOf(action) + if (current) ", selected" else ""
+                                }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
+    }
+    BigTextButton(
+        text = stringResource(R.string.settings_screen_gestures_reset),
+        description = stringResource(R.string.settings_screen_gestures_reset),
+        onClick = { onChange(""); announce = app.getString(R.string.settings_screen_gestures_reset_done) }
+    )
+    if (announce.isNotEmpty()) {
+        LaunchedEffect(announce) { app.speaker.speakAnnouncement(announce, interrupt = true); announce = "" }
+    }
+}
+
+private fun gestureLabel(gesture: String): Int = when (gesture) {
+    BindingMap.SWIPE_UP -> R.string.gesture_SwipeUp
+    BindingMap.SWIPE_DOWN -> R.string.gesture_SwipeDown
+    BindingMap.SWIPE_LEFT -> R.string.gesture_SwipeLeft
+    BindingMap.SWIPE_RIGHT -> R.string.gesture_SwipeRight
+    BindingMap.SWIPE_RIGHT_AND_LEFT -> R.string.gesture_SwipeRightAndLeft
+    else -> R.string.gesture_SwipeUpAndDown
+}
+
 internal fun isTobiScreenEnabled(context: Context): Boolean = try {
     val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
     TobiAccessibilityService.isServiceListed(

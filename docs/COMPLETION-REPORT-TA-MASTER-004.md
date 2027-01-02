@@ -28,7 +28,7 @@ after publishing: still a pre-release with its five original assets).
 | Priority | Directive | Status |
 | --- | --- | --- |
 | **P0** | Correct the independent review findings (7 items) | **Implemented, unit-tested on both platforms, published as v0.2.1 (test candidate).** Not yet exercised with a microphone or screen reader on hardware. |
-| P1 | Strengthen the system-wide screen reader (review cursor, notifications, startup behaviour, gestures, browser/Office navigation…) | **Not started.** Next after v0.2.1. |
+| P1 | Strengthen the system-wide screen reader (review cursor, notifications, startup behaviour, gestures, browser/Office navigation…) | **Implemented (test candidate) after v0.2.1 on `main`; not yet released, not run on hardware.** Details: `docs/SCREEN-READER-EVALUATION.md` §10. Landmarks are not mapped (no adapter API). |
 | P2 | Complete Braille (liblouis strategy, Grade 2, math, Braille-to-text, displays, BRF/PEF validation, Ghanaian tables) | **Not started.** Needs the owner's licence decision on bundling liblouis (LGPL-2.1+) before any distribution — no third-party component was added. |
 | P3 | Tobi Vision / Accessibility Lens | **Not started.** Needs an on-device model decision; external AI would be optional and specifically authorised. |
 | P4 | Tobi AI and Tobi Learn | **Not started.** |

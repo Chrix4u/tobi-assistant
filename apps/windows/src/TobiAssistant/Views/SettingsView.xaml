@@ -127,6 +127,15 @@
                               Checked="ScreenWindows_OnChanged" Unchecked="ScreenWindows_OnChanged"/>
                     <CheckBox x:Name="ScreenMouseCheck" Content="Announce the control under the mouse pointer" Margin="0,6,0,0"
                               Checked="ScreenMouse_OnChanged" Unchecked="ScreenMouse_OnChanged"/>
+                    <CheckBox x:Name="ScreenNotificationsCheck" Margin="0,6,0,0"
+                              Content="Announce notifications from other applications (public content only)"
+                              Checked="ScreenNotifications_OnChanged" Unchecked="ScreenNotifications_OnChanged"/>
+                    <TextBlock Text="Start Tobi Screen:" Margin="0,12,0,4"/>
+                    <ComboBox x:Name="ScreenStartupCombo" Width="300" HorizontalAlignment="Left" SelectionChanged="ScreenStartup_OnChanged"
+                              AutomationProperties.Name="When Tobi Screen starts"/>
+                    <CheckBox x:Name="ScreenKeepRunningCheck" Margin="0,12,0,0"
+                              Content="Keep Tobi Screen running after the main window is closed (Tobi stays in the notification area)"
+                              Checked="ScreenKeepRunning_OnChanged" Unchecked="ScreenKeepRunning_OnChanged"/>
                     <TextBlock Text="Keyboard shortcuts:" Margin="0,12,0,4"/>
                     <ItemsControl x:Name="HotkeyList" AutomationProperties.Name="Tobi Screen keyboard shortcuts"/>
                     <Button x:Name="ScreenStartStop" Content="_Start Tobi Screen now" Style="{StaticResource Tobi.ButtonPrimary}"

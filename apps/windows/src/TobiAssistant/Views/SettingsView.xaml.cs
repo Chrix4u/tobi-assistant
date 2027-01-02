@@ -172,6 +172,10 @@ public partial class SettingsView : UserControl
         ScreenEchoCombo.SelectedItem = TobiScreenService.ParseEcho(settings.ScreenEcho).ToString();
         ScreenWindowsCheck.IsChecked = settings.ScreenAnnounceWindows;
         ScreenMouseCheck.IsChecked = settings.ScreenMouseAnnouncements;
+        ScreenNotificationsCheck.IsChecked = settings.ScreenAnnounceNotifications;
+        ScreenStartupCombo.ItemsSource = new[] { "When Tobi starts", "Never", "When I sign in to Windows" };
+        ScreenStartupCombo.SelectedIndex = settings.ScreenStartup switch { "Never" => 1, "AtSignIn" => 2, _ => 0 };
+        ScreenKeepRunningCheck.IsChecked = settings.ScreenKeepRunning;
         BuildHotkeyList(settings);
         UpdateScreenStatus();
     }
@@ -268,6 +272,28 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
         _services.Settings.Save(s => s.ScreenMouseAnnouncements = ScreenMouseCheck.IsChecked == true);
+    }
+
+    private void ScreenNotifications_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenAnnounceNotifications = ScreenNotificationsCheck.IsChecked == true);
+        if (_services.Screen.IsActive) _services.Screen.Restart();   // the notification watcher starts and stops with Tobi Screen
+    }
+
+    private void ScreenStartup_OnChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ScreenStartupCombo.SelectedIndex < 0) return;
+        var value = ScreenStartupCombo.SelectedIndex switch { 1 => "Never", 2 => "AtSignIn", _ => "WhenTobiStarts" };
+        _services.Settings.Save(s => s.ScreenStartup = value);
+        var error = StartupRegistration.Apply(value);
+        if (error != null) ScreenStatus.Text = error;
+    }
+
+    private void ScreenKeepRunning_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenKeepRunning = ScreenKeepRunningCheck.IsChecked == true);
     }
 
     /// <summary>§2 parity: a working Test Voice control that reports what was

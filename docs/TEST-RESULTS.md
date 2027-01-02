@@ -17,6 +17,19 @@ Executed after the last source edit, from the repository root. Quoted from the a
 
 **Not performed:** every manual acceptance row (V1–V17, W12–W15) — the microphone, recogniser, keyboard-hook and focus paths have never been exercised on hardware.
 
+## 0.3.0 work in progress — TA-MASTER-004 P1 screen-reader extensions (2 January 2027)
+
+| Area | Tests | Result |
+| --- | --- | --- |
+| Review cursor (.NET + Kotlin twin) | 6 + 6: lines/paragraphs with CRLF, word numbering and movement, word review never crosses lines, line review with line numbers, character review keeps surrogate pairs together and names capitals, paragraph movement, empty text and edges | PASSED |
+| Table navigation (.NET + Kotlin twin) | 3 + 3: cell/row/column moves with and without wrapping, merged-cell spans, one-based announcements with extents | PASSED |
+| Gesture bindings (.NET + Kotlin twin) | 5 + 5: defaults validate, emergency gestures cannot be re-bound, re-binding swaps, unknown actions/controls refused, saved maps round-trip and never load reserved controls | PASSED |
+| Notification policy (.NET + Kotlin twin) | 3 + 3: own/private/chatter/empty/duplicate verdict, truncation to one line, 10 s duplicate window with bounded memory | PASSED |
+| Window list (.NET + Kotlin twin) | 2 + 2: starts at the focused window, moves to edges, empty and untitled lists | PASSED |
+| Totals after P1 | .NET **225 passed / 1 skipped**; Android **169 passed / 0 failed**; lint **0 errors** (65 warnings / 5 information, baseline); Windows build 0 warnings | see run below |
+
+**Not performed:** rows R1–R20 (`docs/SCREEN-READER-EVALUATION.md` §10).
+
 **0.2.0 (v0.2.0, test candidate) final numbers:** .NET 170 passed / 1 skipped (liblouis adapter skips itself without liblouis), Android 121/121, lint 0 errors (65 warnings / 5 information = 0.1.3 baseline), Windows 0 warnings. The 0.2.0 APK: 58 737 803 B, SHA-256 `31bf75a55e55ef0edf1d05703ea84e0191432bc6fc56acdc5c7a3bc83a6cd3f1`, versionCode 5, signer cert `d829c849…bac4` (official key), permissions `CAMERA` + `RECORD_AUDIO` only.
 
 ## Milestone A — Tobi Screen (TA-002 / TA-003), 2 January 2027 (post-v0.1.3, unreleased)

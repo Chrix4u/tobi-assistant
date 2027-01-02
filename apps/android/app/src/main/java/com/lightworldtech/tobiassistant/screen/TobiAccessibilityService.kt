@@ -3,13 +3,27 @@ package com.lightworldtech.tobiassistant.screen
 import android.accessibilityservice.AccessibilityService
 import android.os.Build
 import android.content.Intent
-import android.os.Parcelable
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.domain.screen.AccessibilityNode
+import com.lightworldtech.tobiassistant.domain.screen.AppWindow
+import com.lightworldtech.tobiassistant.domain.screen.BindingMap
+import com.lightworldtech.tobiassistant.domain.screen.NotificationDeduper
+import com.lightworldtech.tobiassistant.domain.screen.NotificationPolicy
+import com.lightworldtech.tobiassistant.domain.screen.NotificationVerdict
+import com.lightworldtech.tobiassistant.domain.screen.ReviewCursor
+import com.lightworldtech.tobiassistant.domain.screen.ReviewGranularity
+import com.lightworldtech.tobiassistant.domain.screen.ScreenAction
+import com.lightworldtech.tobiassistant.domain.screen.TableCell
+import com.lightworldtech.tobiassistant.domain.screen.TableMove
+import com.lightworldtech.tobiassistant.domain.screen.TableNavigator
+import com.lightworldtech.tobiassistant.domain.screen.WindowList
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import com.lightworldtech.tobiassistant.domain.screen.AccessibilityRole
 import com.lightworldtech.tobiassistant.domain.screen.Announcement
 import com.lightworldtech.tobiassistant.domain.screen.EchoMode
@@ -154,11 +168,18 @@ class TobiAccessibilityService : AccessibilityService() {
         announce(ScreenReaderFormatter.describeWindow(title, isDialog), SpeechPriority.NORMAL, dedupKey = "win:$title")
     }
 
+    /**
+     * TA-MASTER-004 P1: notification announcements are opt-in (Settings → Tobi Screen →
+     * Announce notifications; off by default because notifications can carry one-time codes)
+     * and pass the shared policy: never Tobi's own, never secret (lock-screen-hidden)
+     * content, no service/progress chatter, bounded length, duplicates within 10 s dropped.
+     */
     private fun onNotification(event: AccessibilityEvent) {
-        val notification = event.parcelableData as? Parcelable
+        if (!app.settings.settings.value.screenAnnounceNotifications) return
+        val notification = event.parcelableData as? android.app.Notification
         val title: String?
         val text: String?
-        if (notification is android.app.Notification) {
+        if (notification != null) {
             val extras = notification.extras
             title = extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
             text = (extras?.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)
@@ -167,8 +188,14 @@ class TobiAccessibilityService : AccessibilityService() {
             title = event.text?.firstOrNull()?.toString()
             text = event.text?.drop(1)?.joinToString(" ") { it.toString() }
         }
-        if (event.packageName?.toString() == packageName) return // never re-announce Tobi itself
-        announce(ScreenReaderFormatter.describeNotification(title, text), SpeechPriority.NORMAL)
+        val publicOnly = notification == null || notification.visibility != android.app.Notification.VISIBILITY_SECRET
+        val chatter = notification?.category in NOTIFICATION_CHATTER
+        val pkg = event.packageName?.toString()
+        val verdict = NotificationPolicy.decide(pkg, packageName, publicOnly, chatter, title, text) {
+            notificationDeduper.isDuplicate(NotificationPolicy.key(title, text))
+        }
+        if (verdict != NotificationVerdict.ANNOUNCE) return
+        announce(ScreenReaderFormatter.describeNotification(NotificationPolicy.truncate(title), NotificationPolicy.truncate(text)), SpeechPriority.NORMAL)
     }
 
     private fun onTextSelection(event: AccessibilityEvent) {
@@ -225,23 +252,110 @@ class TobiAccessibilityService : AccessibilityService() {
 
     // ------------------------------------------------------------ gestures
 
-    override fun onGesture(gestureId: Int): Boolean {
-        val handled = when (gestureId) {
-            GESTURE_SWIPE_UP -> { navigateFocus(forward = true); true }
-            GESTURE_SWIPE_DOWN -> { navigateFocus(forward = false); true }
-            GESTURE_SWIPE_RIGHT -> { navigate(NavigationTarget.HEADING, forward = true); true }
-            GESTURE_SWIPE_LEFT -> { navigate(NavigationTarget.HEADING, forward = false); true }
-            GESTURE_SWIPE_RIGHT_AND_LEFT -> { navigate(NavigationTarget.LINK, forward = true); true }
-            GESTURE_SWIPE_UP_AND_DOWN -> { readWindow(); true }
-            GESTURE_SWIPE_DOWN_AND_UP -> { scheduler.clear(); speech.stop(); true }
-            GESTURE_SWIPE_LEFT_AND_RIGHT -> { toggleMute(); true }
-            GESTURE_DOUBLE_TAP -> { activateFocused(); true }
-            else -> false
-        }
-        return handled
-    }
+    // ------------------------------------------------------------ gestures (P1: customizable)
 
     private var muted = false
+    private val notificationDeduper = NotificationDeduper()
+    private var lastStopRequestMs = 0L
+
+    // Review state (P1): when `reviewing`, the next/previous gestures move through the focused
+    // item's text by word or character instead of moving focus.
+    private var reviewing = false
+    private var reviewGranularity = ReviewGranularity.WORD
+    private var reviewPosition = BEFORE_START
+    private var reviewText: String? = null
+
+    /** The gesture map follows the settings live; reserved gestures are never loaded from user data. */
+    private fun gestureMap(): BindingMap = BindingMap.parse(app.settings.settings.value.screenGestures)
+
+    override fun onGesture(gestureId: Int): Boolean {
+        val control = when (gestureId) {
+            GESTURE_SWIPE_UP -> BindingMap.SWIPE_UP
+            GESTURE_SWIPE_DOWN -> BindingMap.SWIPE_DOWN
+            GESTURE_SWIPE_LEFT -> BindingMap.SWIPE_LEFT
+            GESTURE_SWIPE_RIGHT -> BindingMap.SWIPE_RIGHT
+            GESTURE_SWIPE_RIGHT_AND_LEFT -> BindingMap.SWIPE_RIGHT_AND_LEFT
+            GESTURE_SWIPE_UP_AND_DOWN -> BindingMap.SWIPE_UP_AND_DOWN
+            GESTURE_SWIPE_DOWN_AND_UP -> BindingMap.SWIPE_DOWN_AND_UP
+            GESTURE_SWIPE_LEFT_AND_RIGHT -> BindingMap.SWIPE_LEFT_AND_RIGHT
+            GESTURE_DOUBLE_TAP -> BindingMap.DOUBLE_TAP
+            else -> return false
+        }
+        return perform(gestureMap().actionFor(control))
+    }
+
+    /** Runs a Tobi Screen action; every action speaks its result (P1: voice feedback for system commands). */
+    fun perform(action: ScreenAction): Boolean {
+        when (action) {
+            ScreenAction.NEXT_ITEM -> if (reviewing) review(forward = true) else navigateFocus(forward = true)
+            ScreenAction.PREVIOUS_ITEM -> if (reviewing) review(forward = false) else navigateFocus(forward = false)
+            ScreenAction.NEXT_HEADING -> navigate(NavigationTarget.HEADING, forward = true)
+            ScreenAction.PREVIOUS_HEADING -> navigate(NavigationTarget.HEADING, forward = false)
+            ScreenAction.NEXT_LINK -> navigate(NavigationTarget.LINK, forward = true)
+            ScreenAction.PREVIOUS_LINK -> navigate(NavigationTarget.LINK, forward = false)
+            ScreenAction.NEXT_LANDMARK -> navigate(NavigationTarget.LANDMARK, forward = true)
+            ScreenAction.PREVIOUS_LANDMARK -> navigate(NavigationTarget.LANDMARK, forward = false)
+            ScreenAction.NEXT_TABLE -> navigate(NavigationTarget.TABLE, forward = true)
+            ScreenAction.PREVIOUS_TABLE -> navigate(NavigationTarget.TABLE, forward = false)
+            ScreenAction.NEXT_ROW -> tableMove(TableMove.NEXT_ROW)
+            ScreenAction.PREVIOUS_ROW -> tableMove(TableMove.PREVIOUS_ROW)
+            ScreenAction.NEXT_COLUMN -> tableMove(TableMove.NEXT_COLUMN)
+            ScreenAction.PREVIOUS_COLUMN -> tableMove(TableMove.PREVIOUS_COLUMN)
+            ScreenAction.NEXT_GRANULARITY -> {
+                // items → words → characters → items
+                val next = when {
+                    !reviewing -> ReviewGranularity.WORD
+                    reviewGranularity == ReviewGranularity.WORD -> ReviewGranularity.CHARACTER
+                    else -> null
+                }
+                reviewing = next != null
+                reviewGranularity = next ?: ReviewGranularity.WORD
+                reviewPosition = BEFORE_START
+                reviewText = null
+                announce(getString(when {
+                    !reviewing -> R.string.screen_review_item
+                    reviewGranularity == ReviewGranularity.WORD -> R.string.screen_review_word
+                    else -> R.string.screen_review_character
+                }), SpeechPriority.CRITICAL)
+            }
+            ScreenAction.REVIEW_NEXT -> { if (!reviewing) { reviewing = true; reviewGranularity = ReviewGranularity.WORD; reviewPosition = BEFORE_START; reviewText = null }; review(forward = true) }
+            ScreenAction.REVIEW_PREVIOUS -> { if (!reviewing) { reviewing = true; reviewGranularity = ReviewGranularity.WORD; reviewPosition = BEFORE_START; reviewText = null }; review(forward = false) }
+            ScreenAction.SAY_FOCUSED -> sayFocused()
+            ScreenAction.READ_ALL -> readWindow()
+            ScreenAction.LIST_HEADINGS -> listHeadings()
+            ScreenAction.LIST_CONTROLS -> listControls()
+            ScreenAction.LIST_WINDOWS -> listWindows()
+            ScreenAction.CYCLE_PUNCTUATION -> cyclePunctuation()
+            ScreenAction.CYCLE_VERBOSITY -> cycleVerbosity()
+            ScreenAction.ACTIVATE -> activateFocused()
+            ScreenAction.TOGGLE_MUTE -> toggleMute()
+            ScreenAction.STOP_SPEECH -> { scheduler.clear(); speech.stop() }
+            ScreenAction.STOP_SCREEN_READER, ScreenAction.START_OR_STOP -> stopScreenReaderStep()
+            ScreenAction.NONE -> return false
+        }
+        return true
+    }
+
+    /**
+     * Independent recovery control (P1): "swipe down then up" stops speech at once and says how
+     * to confirm; a second swipe within 5 seconds stops Tobi Screen itself (disableSelf — only
+     * this service; TalkBack and every other accessibility service are untouched). The user
+     * always has a way to silence or stop Tobi Screen without seeing the screen or Tobi's app.
+     */
+    private fun stopScreenReaderStep() {
+        scheduler.clear()
+        speech.stop()
+        val now = SystemClock.elapsedRealtime()
+        if (lastStopRequestMs != 0L && now - lastStopRequestMs <= STOP_CONFIRM_WINDOW_MS) {
+            lastStopRequestMs = 0L
+            muted = false
+            announce(getString(R.string.screen_stopping), SpeechPriority.CRITICAL)
+            Handler(Looper.getMainLooper()).postDelayed({ disableSelf() }, STOP_ANNOUNCEMENT_DELAY_MS)   // the announcement is spoken first
+            return
+        }
+        lastStopRequestMs = now
+        announce(getString(R.string.screen_stop_again), SpeechPriority.CRITICAL)
+    }
 
     private fun toggleMute() {
         muted = !muted
@@ -251,6 +365,94 @@ class TobiAccessibilityService : AccessibilityService() {
         } else {
             announce(getString(R.string.tobi_screen_resumed), SpeechPriority.CRITICAL)
         }
+    }
+
+    /** Moves through the focused item's text by word or character and speaks the unit. */
+    private fun review(forward: Boolean) {
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+        if (focused == null || focused.isPassword) { announce(getString(R.string.tobi_screen_nothing), SpeechPriority.FOCUS); return }   // protected: never read
+        val text = focused.text?.toString()?.takeIf { it.isNotBlank() }
+            ?: focused.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            ?: (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) focused.hintText?.toString() else null)?.takeIf { it.isNotBlank() }
+        if (text == null) {
+            announce(getString(R.string.tobi_screen_nothing), SpeechPriority.FOCUS)
+            return
+        }
+        if (reviewText != text) { reviewText = text; reviewPosition = BEFORE_START }
+        val first = ReviewCursor.unitAt(text, 0, reviewGranularity)
+        if (first == null) { announce(getString(R.string.tobi_screen_nothing), SpeechPriority.FOCUS); return }
+        // A fresh cursor sits before the text: "next" reads the first unit, "previous" says there is nothing before it.
+        val target = if (reviewPosition == BEFORE_START) (if (forward) 0 else null) else ReviewCursor.move(text, reviewPosition, reviewGranularity, forward).takeIf { it != reviewPosition }
+        val unit = target?.let { ReviewCursor.unitAt(text, it, reviewGranularity) }
+        if (unit == null) {
+            announce(ReviewCursor.describeEdge(forward, atEndOfText = false), SpeechPriority.FOCUS)
+            return
+        }
+        reviewPosition = target
+        announce(ReviewCursor.describe(unit, punctuation()), SpeechPriority.FOCUS)
+    }
+
+    private fun sayFocused() {
+        val node = (findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: rootInActiveWindow)?.let { mapNode(it) } ?: lastFocused ?: return
+        announce(ScreenReaderFormatter.describeFocus(node, Verbosity.LONG, punctuation()), SpeechPriority.FOCUS)
+    }
+
+    /** Lists the actionable controls of the active window (buttons, links, edit fields, check boxes…). */
+    private fun listControls() {
+        val root = rootInActiveWindow ?: return
+        val items = VirtualNavigator.collect(snapshot(root), NavigationTarget.FORM_CONTROL)
+        if (items.isEmpty()) { announce(getString(R.string.screen_no_controls), SpeechPriority.NORMAL); return }
+        announce(VirtualNavigator.describeList(getString(R.string.screen_list_title, getString(R.string.tobi_screen_controls)), items, punctuation()), SpeechPriority.NORMAL)
+    }
+
+    /** The open windows (titles + apps) from the interactive-window list, as a spoken list. */
+    private fun listWindows() {
+        val list = WindowList()
+        val current = rootInActiveWindow?.packageName?.toString()
+        list.open(windows.mapNotNull { w ->
+            val root = w.root ?: return@mapNotNull null
+            val title = root.text?.toString()?.takeIf { it.isNotBlank() } ?: root.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                ?: appLabel(root.packageName?.toString().orEmpty())
+            AppWindow(title, appLabel(root.packageName?.toString().orEmpty()))
+        }, focusedTitle = null)
+        announce(list.describeAll() + ". " + list.describe(), SpeechPriority.NORMAL)
+    }
+
+    /** Table navigation (P1): rows/columns of the grid the focused item is in. */
+    private fun tableMove(move: TableMove) {
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return
+        val info = focused.collectionItemInfo
+        val parentInfo = focused.parent?.collectionInfo
+        if (info == null || parentInfo == null) { announce(getString(R.string.screen_no_table), SpeechPriority.FOCUS); return }
+        val cell = TableCell(info.rowIndex, info.columnIndex, info.rowSpan, info.columnSpan)
+        val next = TableNavigator.move(cell, parentInfo.rowCount, parentInfo.columnCount, move)
+        if (next == cell) { announce(TableNavigator.describeEdge(move), SpeechPriority.FOCUS); return }
+        val parent = focused.parent ?: return
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChild(i) ?: continue
+            val ci = child.collectionItemInfo ?: continue
+            if (ci.rowIndex == next.row && ci.columnIndex == next.column) {
+                child.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+                val text = child.text?.toString() ?: child.contentDescription?.toString()
+                announce(TableNavigator.describe(next, parentInfo.rowCount, parentInfo.columnCount, text), SpeechPriority.FOCUS)
+                return
+            }
+        }
+        announce(TableNavigator.describeEdge(move), SpeechPriority.FOCUS)
+    }
+
+    private fun cyclePunctuation() {
+        val order = listOf(PunctuationMode.NONE, PunctuationMode.SOME, PunctuationMode.ALL)
+        val next = order[(order.indexOf(punctuation()) + 1).mod(order.size)]
+        app.settings.update { it.copy(screenPunctuation = next.name.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+        announce("Punctuation ${next.name.lowercase()}", SpeechPriority.CRITICAL)
+    }
+
+    private fun cycleVerbosity() {
+        val order = listOf(Verbosity.SHORT, Verbosity.MEDIUM, Verbosity.LONG)
+        val next = order[(order.indexOf(verbosity()) + 1).mod(order.size)]
+        app.settings.update { it.copy(screenVerbosity = next.name.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+        announce("Verbosity ${next.name.lowercase()}", SpeechPriority.CRITICAL)
     }
 
     private fun navigateFocus(forward: Boolean) {
@@ -437,6 +639,13 @@ class TobiAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        /** Review cursor position before the first unit: "next" reads the first word/character. */
+        private const val BEFORE_START = -1
+        private const val STOP_CONFIRM_WINDOW_MS = 5_000L
+        private const val STOP_ANNOUNCEMENT_DELAY_MS = 1_500L
+        private val NOTIFICATION_CHATTER = setOf(
+            android.app.Notification.CATEGORY_SERVICE, android.app.Notification.CATEGORY_PROGRESS, android.app.Notification.CATEGORY_STATUS
+        )
         fun parseVerbosity(s: String?): Verbosity = when (s) {
             "Short" -> Verbosity.SHORT
             "Long" -> Verbosity.LONG

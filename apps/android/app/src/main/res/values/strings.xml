@@ -289,7 +289,7 @@
     <string name="voice_no_such_page" tools:ignore="PluralsCandidate">There is no page %1$d. This document has %2$d pages.</string>
     <string name="voice_speed">Speech speed %1$.2f.</string>
     <string name="voice_muted_screen">Screen reader speech muted until the next item.</string>
-    <string name="voice_stop_screen_hint">Android accessibility settings are opening. Turn Tobi Screen off there — Tobi never turns itself off.</string>
+    <string name="voice_stop_screen_hint">Android accessibility settings are opening so you can turn Tobi Screen off there. You can also stop it with two swipes down then up.</string>
     <!-- TA-004 Braille -->
     <string name="home_braille">Braille</string>
     <string name="home_braille_hint">Write with the six-dot keyboard and learn Braille, lesson by lesson</string>
@@ -377,6 +377,7 @@
     <string name="tobi_screen_wrapped">Wrapped.</string>
     <string name="tobi_screen_none">No %1$s</string>
     <string name="tobi_screen_headings">headings</string>
+    <string name="tobi_screen_controls">controls</string>
     <string name="tobi_screen_headings_one">heading</string>
     <string name="tobi_screen_links_one">link</string>
     <string name="tobi_screen_item">item</string>
@@ -392,5 +393,23 @@
     <string name="settings_screen_echo_hint">Speaks each character or word as you type. Never in password fields and never recorded.</string>
     <string name="settings_screen_windows">Announce window changes</string>
     <string name="settings_screen_gestures">Gestures</string>
-    <string name="settings_screen_gestures_text">Swipe up or down: next or previous item. Swipe right or left: next or previous heading. Swipe right then left: next link. Swipe up then down: read the whole window. Swipe down then up: stop speech. Swipe left then right: mute or resume. Double-tap: activate.</string>
+    <string name="settings_screen_gestures_text">Tap a gesture to change what it does. Three gestures are fixed so you always have a way to silence or stop Tobi Screen: swipe down then up stops speech (twice in a row stops Tobi Screen), swipe left then right mutes or resumes, double-tap activates.</string>
+    <string name="settings_screen_gestures_reset">Reset gestures to the defaults</string>
+    <string name="settings_screen_gestures_reset_done">Gestures reset to the defaults.</string>
+    <string name="settings_screen_notifications">Announce notifications</string>
+    <string name="settings_screen_notifications_hint">Speaks notifications from other apps while Tobi Screen is on. Only public content is spoken; Tobi never reads its own or private notifications.</string>
+    <string name="gesture_SwipeUp">Swipe up</string>
+    <string name="gesture_SwipeDown">Swipe down</string>
+    <string name="gesture_SwipeLeft">Swipe left</string>
+    <string name="gesture_SwipeRight">Swipe right</string>
+    <string name="gesture_SwipeRightAndLeft">Swipe right then left</string>
+    <string name="gesture_SwipeUpAndDown">Swipe up then down</string>
+    <string name="screen_review_item">Reviewing items</string>
+    <string name="screen_review_word">Reviewing words</string>
+    <string name="screen_review_character">Reviewing characters</string>
+    <string name="screen_stop_again">Swipe down then up again to stop Tobi Screen.</string>
+    <string name="screen_stopping">Tobi Screen is stopping.</string>
+    <string name="screen_no_table">Not in a table.</string>
+    <string name="screen_no_controls">No controls found.</string>
+    <string name="screen_list_title">%1$s list</string>
 </resources>

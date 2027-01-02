@@ -12,10 +12,14 @@ public partial class App : Application
 {
     public static AppServices Services { get; private set; } = null!;
 
+    /// <summary>Started by Windows at sign-in ("--background"): the main window stays hidden while Tobi Screen runs (TA-MASTER-004 P1).</summary>
+    public static bool StartInBackground { get; private set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         Services = new AppServices();
+        StartInBackground = e.Args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase));
 
         // Surface every unhandled error aloud and on screen instead of dying silently.
         DispatcherUnhandledException += (_, args) =>

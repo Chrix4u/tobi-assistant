@@ -57,10 +57,48 @@ public partial class MainWindow : Window
 
         // TA-002: Tobi Screen resumes at launch when the user previously
         // consented (Settings -> Tobi Screen). The consent is never implied.
-        if (_services.Settings.Settings.TobiScreenEnabled)
+        // TA-MASTER-004 P1: the user chooses when it starts (Never / with Tobi / at sign-in).
+        var screenSettings = _services.Settings.Settings;
+        if (screenSettings.TobiScreenEnabled && screenSettings.ScreenStartup != "Never")
         {
             Loaded += (_, _) => _services.Screen.Start();
         }
+        // Started at sign-in: the window stays hidden; Tobi Screen runs in the background
+        // and the notification-area icon offers Open / Stop / Exit.
+        if (App.StartInBackground && screenSettings.TobiScreenEnabled) HideAndKeepRunning();
+    }
+
+    // ------------------------------------------------------------ P1: background operation + notification-area recovery control
+
+    private TrayIcon? _tray;
+
+    private void HideAndKeepRunning()
+    {
+        System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;   // closing the window no longer exits Tobi
+        Hide();
+        if (_tray == null)
+        {
+            _tray = new TrayIcon(this)
+            {
+                OnOpen = () => { Show(); WindowState = WindowState.Normal; Activate(); },
+                OnStopScreenReader = () => { if (_services.Screen.IsActive) _services.Screen.Stop("Tobi Screen stopped from the notification area."); },
+                OnExit = () => { _services.Screen.Stop(""); _services.Voice.CancelListening(); _services.Speaker.StopReading(); _tray?.Dispose(); _tray = null; System.Windows.Application.Current.Shutdown(); }
+            };
+        }
+        _tray.Show("Tobi Assistant — Tobi Screen is running (double-click to open)");
+    }
+
+    /// <summary>The window was closed: exit, or keep Tobi Screen running in the background when the user chose that (P1).</summary>
+    private void MainWindow_OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        // With "keep running" on and Tobi Screen active, closing the visible window hides it
+        // instead of exiting; a close while already hidden (e.g. from the tray menu) exits.
+        var keepRunning = _services.Settings.Settings.ScreenKeepRunning && _services.Screen.IsActive;
+        if (keepRunning && IsVisible) { e.Cancel = true; HideAndKeepRunning(); return; }
+        _services.Speaker.StopReading();
+        _services.Voice.CancelListening();   // TA-MASTER-004 P0-1: the microphone closes with the window
+        _tray?.Dispose();
+        System.Windows.Application.Current.Shutdown();   // ShutdownMode may be OnExplicitShutdown
     }
 
     public void SetStatus(string message, bool speak = true)
@@ -218,9 +256,4 @@ public partial class MainWindow : Window
         Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["Tobi.Text"];
     }
 
-    private void MainWindow_OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
-    {
-        _services.Speaker.StopReading();
-        _services.Voice.CancelListening();   // TA-MASTER-004 P0-1: the microphone closes with the window
-    }
 }

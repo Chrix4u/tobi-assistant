@@ -178,27 +178,63 @@ Tobi Screen now*. Tobi reads the control you move to with `Tab` or the mouse.
 | `Ctrl+Alt+R` | Read the whole window from the top |
 | `Ctrl+Alt+P` | Change how much punctuation is spoken |
 | `Ctrl+Alt+V` | Change how much detail is spoken |
+| `Ctrl+Alt+Shift+L` | Read the line at the caret (review; the caret itself does not move) |
+| `Ctrl+Alt+Shift+Right` / `Left` | Review the next / previous word; in a table: next / previous cell |
+| `Ctrl+Alt+Shift+Down` / `Up` | Review the next / previous line; in a table: next / previous row |
+| `Ctrl+Alt+Shift+G` | Change what is reviewed: word, character, paragraph |
+| `Ctrl+Alt+Y` / `Ctrl+Alt+Shift+Y` | Next / previous table |
+| `Ctrl+Alt+L` | List the controls on the screen |
+| `Ctrl+Alt+W` | List the open windows (the one you are in is announced first) |
+| `Ctrl+Alt+Shift+W` | Next open window |
+| `Ctrl+Alt+Shift+A` | Switch to the window that was just announced |
 
 Every shortcut can be changed on the Settings page. If another program already
 uses a shortcut, Tobi tells you which one. *Typing feedback* speaks each
 letter or word as you type; it is off by default and never works in password
-boxes.
+boxes. Each command speaks its result ("word 3 of 7: …", "row 2 of 5, column
+1 of 3: …", "Last window").
+
+*Since 0.3.0 (test candidate):* Tobi can *Announce notifications from other
+applications* (off by default — only public content, never Tobi's own, never
+a notification repeated within 10 seconds). *Start Tobi Screen* lets you
+choose *When Tobi starts* (default), *Never*, or *When I sign in to Windows*
+(Tobi is then registered in your own Windows sign-in items — no administrator
+rights — and starts with its window hidden). With *Keep Tobi Screen running
+after the main window is closed*, closing the window leaves Tobi Screen
+running and puts a Tobi icon in the notification area next to the clock:
+double-click it to open Tobi again, right-click it for *Open Tobi Assistant*,
+*Stop Tobi Screen* and *Exit Tobi Assistant*. That menu works without Tobi's
+speech or shortcuts, so you always have a way to stop Tobi Screen.
 
 **Android.** Tobi never switches itself on. Settings → *Tobi Screen* → *Open
 Android accessibility settings* → tap *Tobi Screen* → *Allow* → *Use Tobi
-Screen*. To turn it off later, use the same Android settings page — TalkBack is
-never disabled and stays available.
+Screen*. To turn it off later, use the same Android settings page, or swipe
+down then up twice in a row — TalkBack is never disabled and stays available.
 
-| Gesture | Action |
+| Gesture | Action (default) |
 | --- | --- |
 | Touch and drag | Hear what is under your finger |
 | Swipe up / down | Next / previous item |
 | Swipe right / left | Next / previous heading |
 | Swipe right then left | Next link |
 | Swipe up then down | Read the whole screen |
-| Swipe down then up | Stop speech |
+| Swipe down then up | Stop speech; twice within 5 seconds: stop Tobi Screen |
 | Swipe left then right | Mute or resume |
 | Double-tap | Activate the item |
+
+Since 0.3.0 (test candidate) you can change what six of these gestures do:
+Settings → *Tobi Screen* → *Gestures* → tap a gesture → choose an action
+(next / previous item, heading, link, table, table row, table column, next
+review unit, review next / previous, read the focused item, read the whole
+screen, headings list, controls list, punctuation, verbosity). Three gestures
+cannot be changed so there is always a way to silence or stop Tobi Screen:
+*swipe down then up*, *swipe left then right* and *double-tap*. Assigning an
+action that another gesture already has swaps the two. With *Next review
+unit* (assign it to a gesture first) you can step through an item's text by
+word or by character with the swipe up / down gestures. In a table or
+spreadsheet, the table-row and table-column actions move between cells and
+say "row 2 of 5, column 1 of 3: …". *Announce notifications* (off by default)
+speaks notifications from other apps — public content only, never Tobi's own.
 
 **Tobi Screen never speaks passwords** and **never records what you type**.
 Typing feedback, if you switch it on, speaks a letter or word and then forgets

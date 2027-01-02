@@ -209,3 +209,52 @@ every refused keystroke.
 | W13 | Type in a normal field, press Alt+Tab to a window that does not respond to accessibility requests, keep typing | No echo while the focused control cannot be established; echo returns when a readable control is focused |
 | W14 | On a login form with a "show password" toggle: focus the password field, toggle show, type, toggle hide, type | Nothing typed after "hide" is echoed or read as caret text |
 | W15 | Type quickly (10 keys/s) in Notepad for a minute with echo on | Echo keeps up; the hook is never removed by Windows (echo does not stop permanently) |
+
+## 10. 0.3.0 work — strengthening the screen reader (TA-MASTER-004 P1)
+
+Shared core (C# + Kotlin twins, unit-tested): `ReviewCursor` (character / word /
+line / paragraph units, positions, numbering, edge reporting), `TableNavigator`
+(rows, columns, cells, merged-cell spans, edge reporting), `BindingMap` (gesture →
+action with reserved emergency controls and a swap rule), `NotificationPolicy` +
+`NotificationDeduper` (own / secret / chatter / empty / duplicate verdicts, 200-character
+cap, 10 s duplicate window) and `WindowList` (ordered open-windows list with a cursor).
+
+| P1 requirement | Windows adapter | Android adapter | Status |
+| --- | --- | --- | --- |
+| Review cursor: character, word, line, paragraph | `Ctrl+Alt+Shift+L` reads the line at the caret; `Ctrl+Alt+Shift+Right/Left` review by word (or character / paragraph after `Ctrl+Alt+Shift+G`); `Ctrl+Alt+Shift+Down/Up` review by line. Text comes from the focused control's `TextPattern` document with the caret offset; protected or unreadable controls are never reviewed. | *Next review unit* action cycles item → word → character; swipe up / down then step through the focused item's text. | Implemented, **not run on hardware** (rows R1–R6) |
+| Editable text, cursor and selection navigation | Existing caret/selection announcements (now re-validated per event, §9) plus the review cursor above. | Existing caret/selection announcements plus the review cursor. | Implemented, not run on hardware |
+| Table / spreadsheet navigation | Inside a `GridPattern` (Excel, data grids, Word tables) the review arrows move between cells and rows and announce "row 2 of 5, column 1 of 3: …"; `Ctrl+Alt+Y` / `Ctrl+Alt+Shift+Y` move to the next / previous table. | Table-row / table-column actions on `collectionItemInfo` grids. | Implemented, not run on hardware (rows R7–R8) |
+| Notification announcements | Setting *Announce notifications* (off by default). Watches the taskbar's "New notification" button (UIA `AutomationId` `NewNotification`); if the button is not found on a Windows version, Settings says so. Policy applied. | Setting *Announce notifications* (off by default); `TYPE_NOTIFICATION_STATE_CHANGED` through the shared policy (`VISIBILITY_SECRET` content and service/progress/status categories are not read). | Implemented, **not verified on any Windows version / device** (rows R9–R10) |
+| Accurate active-window / application announcements | In addition to `WindowOpened`, a `EVENT_SYSTEM_FOREGROUND` WinEvent hook announces the window you switch to (Alt+Tab, taskbar clicks) with its title **and application name**, de-duplicated. | Window events already announce the application label; unchanged. | Implemented, not run on hardware (row R11) |
+| Open applications / windows list | `Ctrl+Alt+W` lists visible top-level windows (tool windows and cloaked windows excluded) starting at the current one; `Ctrl+Alt+Shift+W` moves; `Ctrl+Alt+Shift+A` switches to the announced window. `Ctrl+Alt+L` lists the controls. | *Open windows list* action reads the interactive-window list. | Implemented, not run on hardware (rows R12–R13) |
+| Background operation after the main window closes | Setting *Keep Tobi Screen running after the main window is closed*: closing the window hides it, Tobi stays in the notification area. | An enabled Android accessibility service is kept running by Android itself; no change needed. | Implemented, not run on hardware (row R14) |
+| User-selectable startup behaviour | *Start Tobi Screen*: *When Tobi starts* (default), *Never*, *When I sign in to Windows* (per-user `HKCU\…\Run` entry with `--background`; no administrator rights; removed again when another option is chosen). | Android restarts an enabled service after boot by itself; on/off stays in Android settings. | Implemented, not run on hardware (row R15) |
+| Customizable Android gestures | Shortcuts were already customizable; the same idea. | Six gestures can be re-bound in Settings → Tobi Screen → Gestures (23 actions, swap rule); *swipe down then up*, *swipe left then right* and *double-tap* are reserved and never loaded from user data. | Implemented, not run on hardware (rows R16–R17) |
+| Independent emergency recovery and mute controls | Mute (`Ctrl+Alt+M`), stop (`Ctrl+Alt+X`) and toggle (`Ctrl+Alt+T`) shortcuts (conflicts are spoken) **plus the notification-area menu** *Stop Tobi Screen* / *Exit*, which needs neither speech nor shortcuts. | *Swipe left then right* mutes; *swipe down then up* stops speech at once and says "Swipe down then up again to stop Tobi Screen"; a second swipe within 5 s stops Tobi Screen with `disableSelf()` — only this service; TalkBack and every other accessibility service are untouched. | Implemented, not run on hardware (rows R18–R19) |
+| Better browser / Office / file-manager navigation | Headings, links, form controls, tables and lists are navigated through what each application exposes to UI Automation (Edge, Firefox and Chrome expose headings and links; Word exposes headings; Excel exposes a grid). Landmarks: **not available** — the managed .NET UI Automation wrapper has no landmark property, so no landmark shortcut is registered on Windows. | Headings, links, items, tables through the accessibility tree. Landmarks: not mapped. | Partly implemented; landmarks and application-specific testing open (row R20) |
+| Voice feedback for system commands | Every shortcut speaks its result or an explicit edge ("Last window", "End of row", "Nothing to review here"). | Every action speaks its result. | Implemented, not run on hardware |
+
+### Additional acceptance rows (NOT YET PERFORMED)
+
+| # | Step | Expected |
+| --- | --- | --- |
+| R1 | Windows, Notepad: type three lines, press `Ctrl+Alt+Shift+L` | The line with the caret is read: "line 1 of 3: …" |
+| R2 | Press `Ctrl+Alt+Shift+Right` four times, then `Ctrl+Alt+Shift+Left` once | "word 1 of N: …", "word 2 of N: …" …; the caret does not move; then the previous word again |
+| R3 | `Ctrl+Alt+Shift+G` twice, then `Ctrl+Alt+Shift+Right` | "Reviewing by characters", "Reviewing by paragraphs"; then a character ("capital T"), then a paragraph |
+| R4 | Focus a password field and press `Ctrl+Alt+Shift+L` / `Ctrl+Alt+Shift+Right` | "Nothing to review here." — nothing of the password is spoken |
+| R5 | Android: assign *Next review unit* to *swipe up then down*; focus a paragraph; swipe up then down, then swipe up | "Reviewing words", then "word 1 of N: …"; the next swipe reads word 2 |
+| R6 | Android: swipe up then down again, then swipe up | "Reviewing characters", then a single character |
+| R7 | Windows, Excel: focus a cell, press `Ctrl+Alt+Shift+Right`, then `Ctrl+Alt+Shift+Down` | "row 1 of N, column 2 of M: <cell>", then "row 2 of N, column 2 of M: <cell>" |
+| R8 | Android, a table or spreadsheet: assign *Next table row* to a gesture and use it | "row 2 of N, column 1 of M: …" |
+| R9 | Windows: enable *Announce notifications*; have another app show a notification | The notification text is spoken once; the same notification again within 10 s is not repeated |
+| R10 | Android: enable *Announce notifications*; receive a message notification, then a "secret" (lock-screen-hidden) one | The message is spoken; the secret one is not |
+| R11 | Windows: Alt+Tab between two open windows several times | Each switch announces the window title and application; repeated switches to the same window are not re-announced |
+| R12 | Windows: open three windows; `Ctrl+Alt+W`, `Ctrl+Alt+Shift+W`, `Ctrl+Alt+Shift+A` | "3 windows open: …", "Window 1 of 3: …" (the current one), the next window, then that window comes to the front |
+| R13 | Windows: `Ctrl+Alt+L` in a dialog | "form control list: …" with the dialog's controls |
+| R14 | Windows: enable *Keep Tobi Screen running…*, close the window | Tobi Screen keeps running; a Tobi icon appears next to the clock; its right-click menu offers Open / Stop Tobi Screen / Exit |
+| R15 | Windows: choose *When I sign in to Windows*, sign out and in | Tobi Screen is running without a window; choosing *When Tobi starts* removes the sign-in entry |
+| R16 | Android: Settings → Tobi Screen → Gestures: set *swipe right* to *Read the whole screen* | Swipe right then reads the screen; *swipe up then down* received the previous action of swipe right (next heading) |
+| R17 | Android: try to change *swipe left then right* | It is not listed; it keeps muting |
+| R18 | Android: swipe down then up once, wait 6 s, swipe down then up again | Speech stops and "Swipe down then up again to stop Tobi Screen." is spoken both times; Tobi Screen is still on |
+| R19 | Android: swipe down then up twice within 5 s | "Tobi Screen is stopping."; Tobi Screen is off in Android settings; TalkBack (if on) is unaffected |
+| R20 | Windows: Edge / Firefox / Word / File Explorer: `Ctrl+Alt+Right`, `Ctrl+Alt+Down`, `Ctrl+Alt+N` | Headings, links and form controls are found in the order shown on screen |

@@ -35,6 +35,13 @@ public sealed class TobiSettings
     public bool ScreenMouseAnnouncements { get; set; } = false;
     /// <summary>User-customizable shortcuts: action id -> "Ctrl+Alt+T" style chord.</summary>
     public Dictionary<string, string> ScreenHotkeys { get; set; } = new();
+    // ---- TA-MASTER-004 P1 ----
+    /// <summary>Speak notifications from other applications (public content only, bounded, de-duplicated). Off by default.</summary>
+    public bool ScreenAnnounceNotifications { get; set; } = false;
+    /// <summary>Keep Tobi Screen running after the main window is closed; Tobi stays in the notification area.</summary>
+    public bool ScreenKeepRunning { get; set; } = false;
+    /// <summary>When Tobi Screen starts: WhenTobiStarts (with the app, if enabled) | Never | AtSignIn (also registered to start with Windows).</summary>
+    public string ScreenStartup { get; set; } = "WhenTobiStarts";
     public bool SpeakStatusMessages { get; set; } = true;
     /// <summary>§1 Accessible Reading View: text scale applied in the reader.</summary>
     public double ReaderFontScale { get; set; } = 1.0;

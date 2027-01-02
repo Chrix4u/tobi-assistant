@@ -62,6 +62,20 @@ public sealed class TobiScreenService : IDisposable
     private BlockingCollection<(uint Vk, long QueuedAtMs)>? _echoQueue;
     private Thread? _echoThread;
     private static long NowMs => Environment.TickCount64;
+
+    // ---- TA-MASTER-004 P1: review cursor, tables, landmarks, windows list, notifications, foreground tracking
+    private const int BeforeStart = -1;
+    private ReviewGranularity _reviewGranularity = ReviewGranularity.Word;
+    private string? _reviewText;
+    private int _reviewPosition;
+    private bool _reviewFresh;
+    private readonly WindowList _windows = new();
+    private List<IntPtr> _windowHandles = new();
+    private readonly NotificationDeduper _notificationDeduper = new();
+    private AutomationElement? _notificationButton;
+    private IntPtr _foregroundHook;
+    private WinEventDelegate? _foregroundDelegate;   // kept alive while hooked
+    private IntPtr _lastForeground;
     private bool _muted;
     private bool _coexistenceWarned;
 
@@ -119,6 +133,9 @@ public sealed class TobiScreenService : IDisposable
         }
         if (ParseEcho(settings.ScreenEcho) != EchoMode.Off) InstallKeyboardHook();
         if (settings.ScreenMouseAnnouncements) StartMouseAnnouncements();
+        _reviewText = null;
+        if (settings.ScreenAnnounceNotifications) StartNotificationWatch();
+        if (settings.ScreenAnnounceWindows) InstallForegroundHook();
 
         WarnAboutCoexistingScreenReaders();
         Announce("Tobi Screen is running. Press Control Alt M to mute, Control Alt X to stop Tobi Screen.", SpeechPriority.Critical);
@@ -138,14 +155,26 @@ public sealed class TobiScreenService : IDisposable
         catch { }
         StopMouseAnnouncements();
         RemoveKeyboardHook();
+        RemoveForegroundHook();
+        StopNotificationWatch();
         StopMessageThread();
         _scheduler.Clear();
         _speaker.StopAnnouncements();
         _focusGuard.Reset();
         UnsubscribeTextEvents();
+        _reviewText = null;
+        _windows.Close();
         _wordBuffer.Clear();
         if (!string.IsNullOrEmpty(reason)) _speaker.Say(reason);
         _status?.Invoke(reason);
+    }
+
+    /// <summary>Restarts with the current settings (used when a setting that is read only at start changes).</summary>
+    public void Restart()
+    {
+        if (!IsActive) return;
+        Stop("");
+        Start();
     }
 
     /// <summary>Emergency mute: silence immediately; the same chord resumes.</summary>
@@ -216,6 +245,7 @@ public sealed class TobiScreenService : IDisposable
             // The guard only remembers what this observation established; a control whose
             // password status could not be read is Unknown and nothing is echoed or read in it.
             _focusGuard.Observe(node.Id, protection);
+            _reviewText = null;                                 // review always starts from the newly focused control
             lock (_lock) _wordBuffer.Clear(); // echo state never crosses controls
             if (protection != FocusProtection.Safe) UnsubscribeTextEvents();
             else SubscribeTextEvents(element, node);
@@ -415,6 +445,9 @@ public sealed class TobiScreenService : IDisposable
             }
         }
         catch { }
+        // Landmarks: the managed UI Automation wrapper (.NET 8 WPF) exposes no LandmarkType
+        // property, so this adapter cannot map landmark regions yet; "Next landmark" is not
+        // offered on Windows until a COM-based mapping exists (documented in SCREEN-READER-EVALUATION.md).
         var node = new AccessibilityNode
         {
             Id = id,
@@ -630,7 +663,20 @@ public sealed class TobiScreenService : IDisposable
         ("PreviousFormControl", "Ctrl+Alt+B", "Previous form control"),
         ("SayAll", "Ctrl+Alt+R", "Read the current window"),
         ("Punctuation", "Ctrl+Alt+P", "Cycle punctuation mode"),
-        ("Verbosity", "Ctrl+Alt+V", "Cycle verbosity")
+        ("Verbosity", "Ctrl+Alt+V", "Cycle verbosity"),
+        // TA-MASTER-004 P1: review cursor, landmarks, tables, lists
+        ("ReadLine", "Ctrl+Alt+Shift+L", "Read the line at the caret"),
+        ("ReviewNext", "Ctrl+Alt+Shift+Right", "Review next word or character (in a table: next cell)"),
+        ("ReviewPrevious", "Ctrl+Alt+Shift+Left", "Review previous word or character (in a table: previous cell)"),
+        ("ReviewDown", "Ctrl+Alt+Shift+Down", "Next line (in a table: next row)"),
+        ("ReviewUp", "Ctrl+Alt+Shift+Up", "Previous line (in a table: previous row)"),
+        ("ReviewGranularity", "Ctrl+Alt+Shift+G", "Cycle the review unit: word, character, paragraph"),
+        ("NextTable", "Ctrl+Alt+Y", "Next table"),
+        ("PreviousTable", "Ctrl+Alt+Shift+Y", "Previous table"),
+        ("ListControls", "Ctrl+Alt+L", "Controls list"),
+        ("ListWindows", "Ctrl+Alt+W", "Open windows list"),
+        ("NextWindow", "Ctrl+Alt+Shift+W", "Next open window"),
+        ("ActivateWindow", "Ctrl+Alt+Shift+A", "Switch to the announced window"),
     };
 
     private void StartMessageThread()
@@ -718,6 +764,19 @@ public sealed class TobiScreenService : IDisposable
             case "SayAll": SayAll(); break;
             case "Punctuation": CyclePunctuation(); break;
             case "Verbosity": CycleVerbosity(); break;
+            // TA-MASTER-004 P1
+            case "ReadLine": ReadCaretLine(); break;
+            case "ReviewNext": ReviewStep(forward: true, line: false); break;
+            case "ReviewPrevious": ReviewStep(forward: false, line: false); break;
+            case "ReviewDown": ReviewStep(forward: true, line: true); break;
+            case "ReviewUp": ReviewStep(forward: false, line: true); break;
+            case "ReviewGranularity": CycleReviewGranularity(); break;
+            case "NextTable": Navigate(NavigationTarget.Table, forward: true); break;
+            case "PreviousTable": Navigate(NavigationTarget.Table, forward: false); break;
+            case "ListControls": ListElements(NavigationTarget.FormControl); break;
+            case "ListWindows": OpenWindowList(); break;
+            case "NextWindow": NextWindow(); break;
+            case "ActivateWindow": ActivateAnnouncedWindow(); break;
         }
     }
 
@@ -912,6 +971,256 @@ public sealed class TobiScreenService : IDisposable
         }
     }
 
+    // ------------------------------------------------------------ P1: review cursor, tables, windows, notifications, foreground
+
+    /// <summary>The text under review and the caret: the focused editable control's document text, else its value or name.</summary>
+    private (string? text, int caret) FocusedText()
+    {
+        try
+        {
+            var element = AutomationElement.FocusedElement;
+            if (element == null) return (null, 0);
+            var (node, protection) = MapDetailed(element, withValue: false);
+            if (protection != FocusProtection.Safe) return (null, 0);           // protected or unknown: never reviewed
+            if (element.TryGetCurrentPattern(TextPattern.Pattern, out var tp))
+            {
+                var textPattern = (TextPattern)tp;
+                var text = textPattern.DocumentRange.GetText(-1) ?? "";
+                var caret = 0;
+                var selection = textPattern.GetSelection();
+                if (selection.Length > 0)
+                    caret = textPattern.DocumentRange.CompareEndpoints(TextPatternRangeEndpoint.Start, selection[0], TextPatternRangeEndpoint.Start);
+                return (text, Math.Clamp(caret, 0, text.Length));
+            }
+            var full = MapDetailed(element);
+            return (full.Node.Value ?? full.Node.Name, 0);
+        }
+        catch { return (null, 0); }
+    }
+
+    private bool TryTableStep(TableMove move)
+    {
+        try
+        {
+            var element = AutomationElement.FocusedElement;
+            if (element == null || !element.TryGetCurrentPattern(GridItemPattern.Pattern, out var gp)) return false;
+            var item = (GridItemPattern)gp;
+            var cell = new TableCell(item.Current.Row, item.Current.Column, item.Current.RowSpan, item.Current.ColumnSpan);
+            var grid = item.Current.ContainingGrid;
+            if (grid == null || !grid.TryGetCurrentPattern(GridPattern.Pattern, out var pattern)) return false;
+            var gridPattern = (GridPattern)pattern;
+            var rows = gridPattern.Current.RowCount;
+            var columns = gridPattern.Current.ColumnCount;
+            var next = TableNavigator.Move(cell, rows, columns, move);
+            var target = next == cell ? null : gridPattern.GetItem(next.Row, next.Column);
+            if (next == cell || target == null) { Announce(TableNavigator.DescribeEdge(move), SpeechPriority.Focus); return true; }
+            target.SetFocus();
+            var (node, protection) = MapDetailed(target);
+            Announce(TableNavigator.Describe(next, rows, columns, protection == FocusProtection.Safe ? node.Value ?? node.Name : null), SpeechPriority.Focus);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Review by word/character/paragraph (or line). In a table cell the arrows move between cells and rows instead.</summary>
+    private void ReviewStep(bool forward, bool line)
+    {
+        if (TryTableStep(line ? (forward ? TableMove.NextRow : TableMove.PreviousRow) : (forward ? TableMove.NextColumn : TableMove.PreviousColumn))) return;
+        var (text, caret) = FocusedText();
+        if (string.IsNullOrEmpty(text)) { Announce("Nothing to review here.", SpeechPriority.Focus); return; }
+        if (!string.Equals(text, _reviewText, StringComparison.Ordinal)) { _reviewText = text; _reviewPosition = caret; _reviewFresh = true; }
+        var granularity = line ? ReviewGranularity.Line : _reviewGranularity;
+        var target = _reviewPosition;
+        if (!(_reviewFresh && forward))
+        {
+            var moved = ReviewCursor.Move(text, _reviewPosition, granularity, forward);
+            if (moved == _reviewPosition)
+            {
+                Announce(ReviewCursor.DescribeEdge(forward, atEndOfText: _reviewPosition == text.Length || _reviewPosition == 0) + ". " + ReviewCursor.Describe(ReviewCursor.UnitAt(text, _reviewPosition, granularity)!, ParsePunctuation(_settings().ScreenPunctuation)), SpeechPriority.Focus);
+                return;
+            }
+            target = moved;
+        }
+        _reviewFresh = false;
+        _reviewPosition = target;
+        var unit = ReviewCursor.UnitAt(text, target, granularity);
+        if (unit != null) Announce(ReviewCursor.Describe(unit, ParsePunctuation(_settings().ScreenPunctuation)), SpeechPriority.Focus);
+    }
+
+    private void ReadCaretLine()
+    {
+        var (text, caret) = FocusedText();
+        if (string.IsNullOrEmpty(text)) { Announce("Nothing to read here.", SpeechPriority.Focus); return; }
+        var unit = ReviewCursor.UnitAt(text, caret, ReviewGranularity.Line);
+        Announce(unit == null ? "Nothing to read here." : ReviewCursor.Describe(unit, ParsePunctuation(_settings().ScreenPunctuation)), SpeechPriority.Focus);
+        if (unit != null) { _reviewText = text; _reviewPosition = caret; _reviewFresh = true; }
+    }
+
+    private void CycleReviewGranularity()
+    {
+        _reviewGranularity = _reviewGranularity switch
+        {
+            ReviewGranularity.Word => ReviewGranularity.Character,
+            ReviewGranularity.Character => ReviewGranularity.Paragraph,
+            _ => ReviewGranularity.Word
+        };
+        _reviewText = null;
+        Announce("Reviewing by " + _reviewGranularity.ToString().ToLowerInvariant() + "s.", SpeechPriority.Critical);
+    }
+
+    // ---- open windows list (P1) ----
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private void OpenWindowList()
+    {
+        var windows = new List<AppWindow>();
+        var handles = new List<IntPtr>();
+        var list = (windows, handles);
+        EnumWindows((hWnd, _) =>
+        {
+            var w = DescribeWindow(hWnd);
+            if (w != null) { list.windows.Add(w); list.handles.Add(hWnd); }
+            return true;
+        }, IntPtr.Zero);
+        _windowHandles = handles;
+        var focused = FocusedWindow();
+        var focusedTitle = string.Empty;
+        try { focusedTitle = focused?.Current.Name ?? ""; } catch { }
+        _windows.Open(windows.OrderBy(w => w.Title, StringComparer.OrdinalIgnoreCase), focusedTitle);
+        Announce(_windows.DescribeAll() + ". " + _windows.Describe(), SpeechPriority.Normal);
+    }
+
+    private void NextWindow()
+    {
+        if (!_windows.IsOpen) { OpenWindowList(); return; }
+        if (!_windows.Move(forward: true)) { _windows.Open(_windows.Items, null); Announce("Wrapped. ", SpeechPriority.Normal); }
+        Announce(_windows.Describe(), SpeechPriority.Focus);
+    }
+
+    private void ActivateAnnouncedWindow()
+    {
+        if (!_windows.IsOpen) { Announce("No window was announced. Open the windows list first.", SpeechPriority.Focus); return; }
+        var index = _windows.Index;
+        if (index < 0 || index >= _windowHandles.Count) return;
+        var hWnd = _windowHandles[index];
+        if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
+        SetForegroundWindow(hWnd);
+        Announce("Switched to " + (_windows.Current?.Title ?? "window") + ".", SpeechPriority.Focus);
+    }
+
+    /// <summary>A visible, titled, non-tool top-level window; null when the window is not listed.</summary>
+    private static AppWindow? DescribeWindow(IntPtr hWnd)
+    {
+        try
+        {
+            if (!IsWindowVisible(hWnd)) return null;
+            var ex = GetWindowLong(hWnd, GWL_EXSTYLE);
+            if ((ex & WS_EX_TOOLWINDOW) != 0) return null;
+            int cloaked = 0;
+            if (DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0) return null;
+            var title = GetWindowText(hWnd);
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            GetWindowThreadProcessId(hWnd, out var pid);
+            var app = "";
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+                try { app = process.MainModule?.FileVersionInfo?.FileDescription ?? ""; } catch { }
+                if (string.IsNullOrWhiteSpace(app)) app = process.ProcessName;
+            }
+            catch { }
+            var className = GetClassName(hWnd);
+            return new AppWindow(title, app, className == "#32770");
+        }
+        catch { return null; }
+    }
+
+    // ---- notifications (P1): the taskbar's "New notification" button carries the latest notification text as its name ----
+
+    private void StartNotificationWatch()
+    {
+        try
+        {
+            var taskbar = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
+            _notificationButton = taskbar?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "NewNotification"));
+            if (_notificationButton == null)
+            {
+                _status?.Invoke("Notification announcements are not available on this version of Windows (the notification area was not found).");
+                return;
+            }
+            Automation.AddAutomationPropertyChangedEventHandler(_notificationButton, TreeScope.Element, OnNotificationNameChanged, AutomationElement.NameProperty);
+        }
+        catch (Exception ex) { _status?.Invoke($"Notification announcements could not start: {ex.Message}"); }
+    }
+
+    private void StopNotificationWatch()
+    {
+        try { if (_notificationButton != null) Automation.RemoveAutomationPropertyChangedEventHandler(_notificationButton, OnNotificationNameChanged); } catch { }
+        _notificationButton = null;
+        _notificationDeduper.Clear();
+    }
+
+    private void OnNotificationNameChanged(object sender, AutomationPropertyChangedEventArgs e)
+    {
+        if (!IsActive || _muted) return;
+        var name = e.NewValue as string;
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var text = NotificationPolicy.Truncate(name);
+        if (_notificationDeduper.IsDuplicate(NotificationPolicy.Key(null, text))) return;
+        Announce("Notification: " + text, SpeechPriority.Normal);
+    }
+
+    // ---- foreground window tracking (P1): Alt+Tab between existing windows raises no WindowOpened event ----
+
+    private delegate void WinEventDelegate(IntPtr hHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+
+    private void InstallForegroundHook()
+    {
+        if (_messageThread == null || _foregroundHook != IntPtr.Zero) return;
+        try
+        {
+            var installed = new ManualResetEventSlim();
+            _source?.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+            {
+                try
+                {
+                    _foregroundDelegate = OnForegroundEvent;       // must stay referenced while hooked
+                    _foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _foregroundDelegate, 0, 0, WINEVENT_OUTOFCONTEXT);
+                }
+                catch { }
+                finally { installed.Set(); }
+            }));
+            installed.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch { }
+    }
+
+    private void RemoveForegroundHook()
+    {
+        try { if (_foregroundHook != IntPtr.Zero) UnhookWinEvent(_foregroundHook); } catch { }
+        _foregroundHook = IntPtr.Zero;
+        _foregroundDelegate = null;
+        _lastForeground = IntPtr.Zero;
+    }
+
+    private void OnForegroundEvent(IntPtr hHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+    {
+        if (!IsActive || hwnd == IntPtr.Zero || hwnd == _lastForeground) return;
+        _lastForeground = hwnd;
+        try
+        {
+            var w = DescribeWindow(hwnd);
+            if (w == null || hwnd == _hotkeyHwnd) return;
+            if (string.Equals(w.Title, _lastForegroundTitle, StringComparison.OrdinalIgnoreCase) && string.Equals(w.Application, _lastForegroundApp, StringComparison.Ordinal)) return;
+            _lastForegroundTitle = w.Title; _lastForegroundApp = w.Application;
+            Announce(ScreenReaderFormatter.DescribeWindow(w.Title, w.IsDialog) + (string.IsNullOrWhiteSpace(w.Application) ? "" : ", " + w.Application), SpeechPriority.Normal, dedupKey: $"fg:{w.Title}:{w.Application}");
+        }
+        catch { }
+    }
+
+    private string? _lastForegroundTitle, _lastForegroundApp;
+
     // ---- mouse pointer announcements (optional) ----
 
     private void StartMouseAnnouncements()
@@ -968,6 +1277,29 @@ public sealed class TobiScreenService : IDisposable
         return flag;
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Auto)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
+    private delegate bool EnumWindowsProcImpl(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "EnumWindows")] private static extern bool EnumWindowsNative(EnumWindowsProcImpl lpEnumFunc, IntPtr lParam);
+    private static bool EnumWindows(Func<IntPtr, IntPtr, bool> callback, IntPtr lParam)
+    {
+        var kept = new EnumWindowsProcImpl((h, l) => callback(h, l));
+        var gc = System.Runtime.InteropServices.GCHandle.Alloc(kept);
+        try { return EnumWindowsNative(kept, lParam); } finally { gc.Free(); }
+    }
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder text, int count);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out int value, int size);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+    private const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, DWMWA_CLOAKED = 14, SW_RESTORE = 9;
+    private const uint EVENT_SYSTEM_FOREGROUND = 0x0003, WINEVENT_OUTOFCONTEXT = 0x0000;
+    private static string GetWindowText(IntPtr hWnd) { var sb = new System.Text.StringBuilder(512); GetWindowText(hWnd, sb, sb.Capacity); return sb.ToString(); }
+    private static string GetClassName(IntPtr hWnd) { var sb = new System.Text.StringBuilder(256); GetClassName(hWnd, sb, sb.Capacity); return sb.ToString(); }
 
     public void Dispose()
     {

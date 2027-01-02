@@ -192,6 +192,17 @@ are marked accordingly.
     recogniser (Android 12+ with the offline speech model) and is unavailable
     otherwise — there is no network fallback. None of these paths has been
     exercised with a microphone yet (`docs/VOICE-COMMANDS.md` §5, rows V1–V17).
+36. **0.3.0 screen-reader extensions (TA-MASTER-004 P1), unit-tested but not
+    tried on hardware:** review cursor, table navigation, controls list,
+    open-windows list, foreground-application announcements, notification
+    announcements (opt-in), background operation with a notification-area
+    menu, selectable start-up (Windows), customizable gestures and a
+    two-step stop gesture (Android). Landmark navigation is **not**
+    available on either platform (no adapter maps landmark regions). The
+    Windows notification watcher depends on the taskbar's "New
+    notification" button, which not every Windows version exposes; Settings
+    reports when it is not found. Rows R1–R20 in
+    `docs/SCREEN-READER-EVALUATION.md` §10 are open.
 
 ## Document formats and access notes (TA-008 / TA-011)
 
