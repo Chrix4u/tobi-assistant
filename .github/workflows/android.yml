@@ -17,7 +17,7 @@ jobs:
       run:
         working-directory: apps/android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A FULL JDK is required: AGP's javac step needs jlink/javac, which
       # headless JREs lack.
