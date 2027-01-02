@@ -372,6 +372,19 @@ class ReaderViewModel(
 
     fun jumpTo(globalIndex: Int) = skipTo(globalIndex)
 
+    /** TA-006: page number spoken by the user (1-based). False when out of range. */
+    fun goToPage(page: Int): Boolean {
+        val doc = _state.value.document ?: return false
+        if (page < 1 || page > doc.pageCount) return false
+        skipTo(sentences.firstOfPage(page - 1))
+        return true
+    }
+
+    /** TA-006: a message for the reader's status line / announcements. */
+    fun sayStatus(message: String) {
+        _state.value = _state.value.copy(statusMessage = message)
+    }
+
     /** Any manual move stops ongoing speech and starts from the new position. */
     private fun skipTo(index: Int) {
         if (sentences.size == 0) return

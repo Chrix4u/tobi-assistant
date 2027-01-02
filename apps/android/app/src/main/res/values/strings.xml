@@ -257,6 +257,20 @@
     <string name="onboarding_screen_body">Tobi can also read other applications aloud as a screen reader. It is off by default. If you want it, turn on “Tobi Screen” in Android accessibility settings — you can turn it off there at any time, and TalkBack is never disabled.</string>
     <string name="onboarding_screen_action">Open accessibility settings (optional)</string>
     <string name="onboarding_start">Get started</string>
+    <!-- TA-006 Tobi Voice (push-to-talk) -->
+    <string name="voice_hold_to_talk">Hold to talk — speak a command, then release</string>
+    <string name="voice_listening">Listening — speak, then release.</string>
+    <string name="voice_heard">Heard: %1$s</string>
+    <string name="voice_nothing_heard">Nothing was heard.</string>
+    <string name="voice_unavailable">Speech recognition is not available on this phone.</string>
+    <string name="voice_no_permission">Microphone permission was not granted. Tobi only listens while you hold the talk button.</string>
+    <string name="voice_needs_offline_language">The speech recognizer on this phone needs the internet for this language. Tobi never uses the network — install an offline speech language in Android settings.</string>
+    <string name="voice_error_start">The microphone could not be started.</string>
+    <string name="voice_error_generic">Speech recognition stopped with an error.</string>
+    <string name="voice_no_such_page" tools:ignore="PluralsCandidate">There is no page %1$d. This document has %2$d pages.</string>
+    <string name="voice_speed">Speech speed %1$.2f.</string>
+    <string name="voice_muted_screen">Screen reader speech muted until the next item.</string>
+    <string name="voice_stop_screen_hint">Android accessibility settings are opening. Turn Tobi Screen off there — Tobi never turns itself off.</string>
     <!-- TA-004 Braille -->
     <string name="home_braille">Braille</string>
     <string name="home_braille_hint">Write with the six-dot keyboard and learn Braille, lesson by lesson</string>

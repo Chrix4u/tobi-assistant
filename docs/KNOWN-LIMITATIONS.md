@@ -167,3 +167,14 @@ are marked accordingly.
     is claimed.
 32. **Back-translation is Grade 1 only** and BRF/PEF pages are fixed at 40
     cells × 25 lines.
+
+## Tobi Voice notes (TA-006)
+
+33. **Voice commands are a fixed, offline phrase list** (27 commands, English
+    only) — there is no wake word and no language model. Recognition quality
+    is whatever the installed Windows/Android recogniser provides and has not
+    been measured on a device. See `docs/VOICE-COMMANDS.md`.
+34. **The Android app now requests the microphone permission** (needed for
+    push-to-talk). It is requested only when the talk button is first held,
+    the microphone is open only while the button is held, nothing is recorded,
+    and the app still has no internet permission.

@@ -94,6 +94,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.DisposableEffect
+import com.lightworldtech.tobiassistant.domain.voice.VoiceCommandId
+import com.lightworldtech.tobiassistant.voice.PushToTalkController
 
 /** A paragraph plus the global range of its sentences and its layout kind. */
 private data class ParaItem(
@@ -111,7 +118,7 @@ private data class ParaItem(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
+fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onGoHome: () -> Unit = onBack, onOpenSettings: () -> Unit = onBack, onOpenHelp: () -> Unit = onBack, onOpenBraille: () -> Unit = onBack) {
     val vm: ReaderViewModel = viewModel(
         key = "reader-$documentId",
         factory = ReaderVmFactory(app, documentId)
@@ -225,6 +232,85 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
                     }
                     IconButton(onClick = { vm.addBookmarkAtCurrentPosition() }) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.reader_add_bookmark))
+                    }
+                    // TA-006: push-to-talk voice commands — Tobi listens only while this is held.
+                    val voice = remember { PushToTalkController(app) }
+                    DisposableEffect(Unit) { onDispose { voice.dispose() } }
+                    var wasPlayingBeforeTalk by remember { mutableStateOf(false) }
+                    val scope = rememberCoroutineScope()
+                    voice.duck = {
+                        wasPlayingBeforeTalk = state.isPlaying
+                        if (wasPlayingBeforeTalk) vm.playPause()
+                    }
+                    voice.unduck = { if (wasPlayingBeforeTalk) vm.playPause() }
+                    voice.onStatus = { message -> vm.sayStatus(message) }
+                    voice.onIntent = { intent ->
+                        intent.spokenReply?.takeIf { it.isNotBlank() }?.let { app.speaker.speakAnnouncement(it, interrupt = true) }
+                        when (intent.command) {
+                            VoiceCommandId.READ_ALOUD, VoiceCommandId.RESUME -> if (!state.isPlaying) vm.playPause()
+                            VoiceCommandId.PAUSE -> if (state.isPlaying) vm.playPause()
+                            VoiceCommandId.STOP_READING -> vm.stop()
+                            VoiceCommandId.NEXT_SENTENCE -> vm.nextSentence()
+                            VoiceCommandId.PREVIOUS_SENTENCE -> vm.previousSentence()
+                            VoiceCommandId.NEXT_PARAGRAPH -> vm.nextParagraph()
+                            VoiceCommandId.PREVIOUS_PARAGRAPH -> vm.previousParagraph()
+                            VoiceCommandId.NEXT_PAGE -> vm.nextPage()
+                            VoiceCommandId.PREVIOUS_PAGE -> vm.previousPage()
+                            VoiceCommandId.GO_TO_PAGE, VoiceCommandId.READ_PAGE -> {
+                                val page = intent.argument?.toIntOrNull() ?: 0
+                                val pages = doc?.pageCount ?: 0
+                                if (vm.goToPage(page)) {
+                                    if (intent.command == VoiceCommandId.READ_PAGE && !state.isPlaying) vm.playPause()
+                                } else app.speaker.speakAnnouncement(app.getString(R.string.voice_no_such_page, page, pages), interrupt = true)
+                            }
+                            VoiceCommandId.SEARCH -> { showSearch = true; intent.argument?.let(vm::search) }
+                            VoiceCommandId.REPEAT -> { vm.jumpTo(state.sentenceIndex); if (!state.isPlaying) vm.playPause() }
+                            VoiceCommandId.SPEAK_FASTER, VoiceCommandId.SPEAK_SLOWER -> {
+                                val delta = if (intent.command == VoiceCommandId.SPEAK_FASTER) 0.15f else -0.15f
+                                app.settings.update { it.copy(speechRate = (it.speechRate + delta).coerceIn(0.5f, 3.0f)) }
+                                app.speaker.speakAnnouncement(app.getString(R.string.voice_speed, app.settings.settings.value.speechRate), interrupt = true)
+                            }
+                            VoiceCommandId.GO_HOME -> onGoHome()
+                            VoiceCommandId.OPEN_DOCUMENTS -> onBack()
+                            VoiceCommandId.OPEN_SETTINGS -> onOpenSettings()
+                            VoiceCommandId.OPEN_HELP -> onOpenHelp()
+                            VoiceCommandId.OPEN_BRAILLE -> onOpenBraille()
+                            VoiceCommandId.MUTE_SCREEN_READER -> { app.speaker.stop(); app.speaker.speakAnnouncement(app.getString(R.string.voice_muted_screen), interrupt = true) }
+                            VoiceCommandId.STOP_SCREEN_READER -> {
+                                app.speaker.speakAnnouncement(app.getString(R.string.voice_stop_screen_hint), interrupt = true)
+                                com.lightworldtech.tobiassistant.ui.settings.openAccessibilitySettings(app)
+                            }
+                            VoiceCommandId.DELETE_DOCUMENT -> if (intent.wasConfirmation && intent.confirmed) scope.launch {
+                                app.documents.deleteDocument(documentId)
+                                onBack()
+                            }
+                            VoiceCommandId.DELETE_ALL_DATA -> if (intent.wasConfirmation && intent.confirmed) scope.launch {
+                                app.documents.deleteAllData()
+                                onGoHome()
+                            }
+                            else -> {}
+                        }
+                    }
+                    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        if (granted) voice.startListening()
+                        else vm.sayStatus(app.getString(R.string.voice_no_permission))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = app.getString(R.string.voice_hold_to_talk) }
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown()
+                                    if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) voice.startListening()
+                                    else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    waitForUpOrCancellation()
+                                    voice.stopListening()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = if (voice.isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { showBookmarks = true }) {
                         Icon(Icons.Filled.List, contentDescription = stringResource(R.string.reader_bookmarks))

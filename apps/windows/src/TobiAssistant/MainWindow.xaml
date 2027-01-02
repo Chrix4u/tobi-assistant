@@ -80,13 +80,21 @@
                 BorderBrush="{DynamicResource Tobi.Border}"
                 BorderThickness="0,1,0,0"
                 Padding="16,10">
-            <TextBlock x:Name="StatusBar"
-                       Text="Ready."
-                       TextWrapping="Wrap"
-                       FontSize="16"
-                       Foreground="{DynamicResource Tobi.Text}"
-                       AutomationProperties.LiveSetting="Polite"
-                       AutomationProperties.Name="Status message"/>
+            <DockPanel>
+                <Button x:Name="TalkButton" DockPanel.Dock="Left" Content="_Hold to talk (F9)"
+                        MinHeight="40" Padding="14,4" Margin="0,0,14,0" Click="TalkButton_Click"
+                        PreviewMouseLeftButtonDown="TalkButton_Down" PreviewMouseLeftButtonUp="TalkButton_Up"
+                        AutomationProperties.HelpText="Press and hold while you speak, then release. Tobi only listens while you hold it."
+                        ToolTip="Press and hold to speak a command, release to finish"/>
+                <TextBlock x:Name="StatusBar"
+                           Text="Ready."
+                           TextWrapping="Wrap"
+                           FontSize="16"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource Tobi.Text}"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="Status message"/>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>

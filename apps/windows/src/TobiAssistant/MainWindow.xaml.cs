@@ -46,6 +46,12 @@ public partial class MainWindow : Window
             SetStatus(message);
         }
 
+        // TA-006: voice intents from the push-to-talk service.
+        _services.VoiceIntentReceived += ExecuteVoiceIntent;
+        _services.Voice.Status += message => SetStatus(message, speak: false);
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F9 && !_services.Voice.IsListening) { _services.Voice.StartListening(); e.Handled = true; } };
+        PreviewKeyUp += (_, e) => { if (e.Key == System.Windows.Input.Key.F9) { _services.Voice.StopListening(); e.Handled = true; } };
+
         // TA-002: Tobi Screen resumes at launch when the user previously
         // consented (Settings -> Tobi Screen). The consent is never implied.
         if (_services.Settings.Settings.TobiScreenEnabled)
@@ -68,6 +74,76 @@ public partial class MainWindow : Window
     public void ShowSettings() => Navigate(new SettingsView(this, _services), NavSettings);
     public void ShowHelp() => Navigate(new Views.HelpView(this, _services), NavHelp);
     public void ShowBraille() => Navigate(new Views.BrailleView(this, _services), NavBraille);
+
+    // ---------------------------------------------------------------- TA-006 Tobi Voice
+
+    private void TalkButton_Down(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _services.Voice.StartListening();
+        TalkButton.CaptureMouse();
+    }
+
+    private void TalkButton_Up(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _services.Voice.StopListening();
+        TalkButton.ReleaseMouseCapture();
+    }
+
+    /// <summary>Keyboard/switch users: activating the button starts one utterance (ends by itself after speech).</summary>
+    private void TalkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_services.Voice.IsListening) _services.Voice.StartListening();
+    }
+
+    /// <summary>Executes a voice intent. Sensitive intents arrive here only after the engine confirmed them.</summary>
+    public void ExecuteVoiceIntent(TobiAssistant.Core.Voice.VoiceIntent intent)
+    {
+        if (intent.Command == TobiAssistant.Core.Voice.VoiceCommandId.None) return;
+        if (intent.WasConfirmation && !intent.Confirmed) return;
+        var reader = NavHost.Content as ReaderView;
+        switch (intent.Command)
+        {
+            case TobiAssistant.Core.Voice.VoiceCommandId.GoHome: ShowHome(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.OpenDocuments: ShowDocuments(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.OpenSettings: ShowSettings(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.OpenHelp: ShowHelp(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.OpenBraille: ShowBraille(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.SpeakFaster:
+            case TobiAssistant.Core.Voice.VoiceCommandId.SpeakSlower:
+                AdjustSpeechRate(intent.Command == TobiAssistant.Core.Voice.VoiceCommandId.SpeakFaster ? 0.15 : -0.15);
+                break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.MuteScreenReader: _services.Screen.ToggleMute(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.StopScreenReader: _services.Screen.Stop(); break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.DeleteAllData:
+                if (intent.WasConfirmation && intent.Confirmed)
+                {
+                    var report = _services.Library.DeleteAllData();
+                    SetStatus(report.FilesFailedToDelete > 0 ? $"Deleted everything except {report.FilesFailedToDelete} files that could not be removed." : "All documents and data deleted.");
+                    ShowHome();
+                }
+                break;
+            case TobiAssistant.Core.Voice.VoiceCommandId.DeleteDocument:
+                if (intent.WasConfirmation && intent.Confirmed && _openDocumentId > 0)
+                {
+                    var id = _openDocumentId;
+                    _services.Library.DeleteDocument(id);
+                    SetStatus("Document deleted.");
+                    CloseReader();
+                }
+                break;
+            default:
+                if (reader == null || !reader.ExecuteVoice(intent.Command, intent.Argument))
+                    SetStatus("That command works while a document is open.");
+                break;
+        }
+    }
+
+    private void AdjustSpeechRate(double delta)
+    {
+        _services.Settings.Save(s => s.SpeechRate = Math.Clamp(s.SpeechRate + delta, 0.5, 3.0));
+        _services.Speaker.ApplySettings(_services.Settings.Settings);
+        SetStatus($"Speech speed { _services.Settings.Settings.SpeechRate:0.00}.");
+    }
 
     public void ShowReader(long documentId)
     {

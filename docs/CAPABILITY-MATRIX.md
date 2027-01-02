@@ -28,7 +28,7 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | Screen — Android (TA-003) | AccessibilityService: focus/hover reading, window + notification announcements, gestures, Say-All, optional echo, mute/stop gestures | n/a | **Test candidate** | 22 core tests + 4 service-detection tests | On/off only in Android settings; TalkBack never disabled. Device rows A1–A11 open |
 | Braille (TA-004) | UEB Grade 1 + 8-dot computer Braille translator (forward/back), Unicode Braille I/O, BRF/PEF export, batch conversion, six-key editor, learning module; optional liblouis adapter (Grade 2, math) | **Test candidate** | **Test candidate** | 17 .NET + 16 Kotlin tests incl. cell-for-cell parity with a 107-string liblouis corpus | No physical display, no Braille-reader trial; contracted Braille and ɛ/ɔ need liblouis / a Ghanaian table (`docs/BRAILLE-EVALUATION.md`) |
 | Braille hardware (TA-005) | `IBrailleDisplay`, `SimulatedBrailleDisplay`, display router (window, cursor, routing/dot keys) | Implemented (simulated) | Implemented (core) | 3 + 3 router tests | No physical adapter yet — no compatibility claimed |
-| Voice (TA-006) | Offline command registry, push-to-talk, confirmation | Not implemented | Not implemented | — | |
+| Voice (TA-006) | Fixed offline command registry (27 commands), push-to-talk (hold only), sensitive-action confirmation with expiry, document/external text never parsed as commands, ducking of Tobi's own speech | **Test candidate** | **Test candidate** | 17 .NET + 7 Kotlin tests | Recogniser accuracy untested on devices (`docs/VOICE-COMMANDS.md`); Android adds a runtime-requested microphone permission |
 | Vision (TA-007) | User-initiated local image description | Not implemented | Not implemented | — | |
 | Learn (TA-008) | Library, STEM, additional formats | Not implemented | Not implemented | — | PDF/TXT today via Reader |
 | Work & Connect (TA-009) | Productivity tools | Not implemented | Not implemented | — | |
@@ -47,6 +47,7 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | Emergency mute / exit | Implemented | Windows Ctrl+Alt+M / Ctrl+Alt+X · Android stop / mute gestures; failed chord registrations are spoken |
 | TalkBack / NVDA / JAWS coexistence | Implemented (code-audited) | Detection + warning; never reconfigures another reader |
 | Dependency licences verified | Implemented | `docs/DEPENDENCIES-LICENSES.md`; CI advisory audit |
+| Clear mic/camera/location controls | Implemented | Camera: requested when Scan and Read is used. Microphone: requested only when the talk button is first held; open only while held (TA-006). No location permission. |
 | Secure updates / rollback | Partial | GitHub Releases with SHA-256 manifests; no in-app updater yet |
 | Real-device acceptance | **OPEN** | `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C (TA-001B) and §1D (Tobi Screen) |
 

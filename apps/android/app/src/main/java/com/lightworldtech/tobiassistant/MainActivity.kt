@@ -152,8 +152,9 @@ class MainActivity : ComponentActivity() {
                 onCancelled = { navigate(Screen.Home) })
             is Screen.Help -> HelpScreen(app = app, onBack = { navigate(Screen.Home) })
             is Screen.Braille -> com.lightworldtech.tobiassistant.ui.braille.BrailleScreen(app = app, onBack = { navigate(Screen.Home) })
-            is Screen.Reader -> ReaderScreen(app = app, documentId = s.documentId, onBack = { navigate(Screen.Documents) })
-        }
+            is Screen.Reader -> ReaderScreen(app = app, documentId = s.documentId, onBack = { navigate(Screen.Documents) },
+                onGoHome = { navigate(Screen.Home) }, onOpenSettings = { navigate(Screen.Settings) },
+                onOpenHelp = { navigate(Screen.Help) }, onOpenBraille = { navigate(Screen.Braille) })        }
 
         // Make sure no TTS audio survives leaving the reader.
         LaunchedEffect(screenTag) {

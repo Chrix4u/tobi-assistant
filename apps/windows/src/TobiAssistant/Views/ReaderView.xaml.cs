@@ -803,6 +803,55 @@ public partial class ReaderView : UserControl
     private void UpdateSpeedLabel() =>
         SpeedLabel.Text = $"{SpeedSlider.Value:0.0}x";
 
+    /// <summary>
+    /// TA-006: runs a voice command in the reader. Returns false when the command does not
+    /// belong here. Sensitive commands never arrive unconfirmed (the shared engine gates them).
+    /// </summary>
+    public bool ExecuteVoice(TobiAssistant.Core.Voice.VoiceCommandId id, string? argument)
+    {
+        var args = new RoutedEventArgs();
+        switch (id)
+        {
+            case TobiAssistant.Core.Voice.VoiceCommandId.ReadAloud:
+            case TobiAssistant.Core.Voice.VoiceCommandId.Resume:
+                if (!_services.Speaker.IsReading || _services.Speaker.IsPaused()) PlayPause_Click(this, args);
+                return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.Pause:
+                if (_services.Speaker.IsReading && !_services.Speaker.IsPaused()) PlayPause_Click(this, args);
+                return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.StopReading: Stop_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.NextSentence: NextSentence_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.PreviousSentence: PreviousSentence_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.NextParagraph: NextParagraph_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.PreviousParagraph: PreviousParagraph_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.NextPage: NextPage_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.PreviousPage: PreviousPage_Click(this, args); return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.GoToPage:
+            case TobiAssistant.Core.Voice.VoiceCommandId.ReadPage:
+                if (int.TryParse(argument, out var page) && page >= 1 && page <= _document.PageCount)
+                {
+                    Skip(_index.FirstOfPage(page - 1));
+                    if (id == TobiAssistant.Core.Voice.VoiceCommandId.ReadPage && !_services.Speaker.IsReading) PlayPause_Click(this, args);
+                    _window.SetStatus($"Page {page} of {_document.PageCount}.");
+                }
+                else _window.SetStatus($"There is no page {argument}. This document has {_document.PageCount} pages.");
+                return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.Search:
+                SearchPanel.Visibility = Visibility.Visible;
+                SearchBox.Text = argument ?? "";
+                SearchBox_OnKeyDown(SearchBox, new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+                return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.Repeat:
+                Skip(_currentSentence);
+                if (!_services.Speaker.IsReading) PlayPause_Click(this, args);
+                return true;
+            case TobiAssistant.Core.Voice.VoiceCommandId.Help:
+                return false;
+            default:
+                return false;
+        }
+    }
+
     private void Back_Click(object sender, RoutedEventArgs e)
     {
         _services.Speaker.StopReading();

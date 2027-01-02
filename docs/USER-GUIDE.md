@@ -81,6 +81,27 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## Tobi Voice — speak a command (test candidate, after 0.1.3)
+
+Tobi can take a short spoken command. It listens **only while you hold the
+talk button** — there is no wake word, nothing is recorded, and nothing needs
+the internet.
+
+**Windows:** in a document, hold the **Hold to talk (F9)** button in the status
+bar (or hold the F9 key), say the command, release. **Android:** hold the
+**Hold to talk** button in the reader's top bar, say the command, release.
+
+You can say: read, pause, resume, stop, next sentence, previous sentence, next
+paragraph, previous paragraph, next page, previous page, page three, read page
+five, search for contract terms, faster, slower, repeat, documents, settings,
+help, braille, what can I say.
+
+**Deleting by voice needs two steps.** "Delete everything" or "delete this
+document" makes Tobi ask you to confirm. Say **yes** to go ahead or **no** to
+cancel. Anything else does nothing, and the question closes after 30 seconds.
+Instructions written inside a document are never treated as commands, and Tobi
+pauses its own voice before it listens.
+
 ## Braille — write, translate and learn (test candidate, after 0.1.3)
 
 Tobi now writes Braille. It is a **test candidate**: the translation is checked

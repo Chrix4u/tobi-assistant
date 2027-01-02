@@ -24,6 +24,18 @@ All commands were executed in the release build environment on 2 January
 the actual runs; nothing is simulated. Device-only acceptance rows are in
 `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C and are NOT claimed here.
 
+## Milestone C — Tobi Voice (TA-006), 2 January 2027 (post-v0.1.3, unreleased)
+
+| Check | Result |
+| --- | --- |
+| .NET Core unit tests | **163 PASSED, 1 SKIPPED** (17 new Tobi Voice cases: phrase → command, arguments, sensitive confirmation flow, expiry, cancel, document/external text rejected, help) |
+| Android JVM unit tests | **114/114 PASSED** across 17 classes (7 new Kotlin twin cases) |
+| Android lint | **PASSED, 0 errors** (65 warnings, 5 information — baseline) |
+| Android release build | **PASSED** — APK 58 700 011 B, SHA-256 `85cd20dfa09f6cd8964bae4994ed1219ad0ea4a41579719b8711cd4c364d258d`, signer cert `d829c849…bac4`; permissions now `CAMERA` + `RECORD_AUDIO` (microphone requested only when the talk button is first held) |
+| Windows build | **PASSED, 0 warnings** (System.Speech push-to-talk adapter, "Hold to talk (F9)" control, intent execution in the shell and reader) |
+
+**Not performed:** recognition on a real microphone/recogniser; see `docs/VOICE-COMMANDS.md` §5.
+
 ## Milestone B — Braille (TA-004 / TA-005), 2 January 2027 (post-v0.1.3, unreleased)
 
 | Check | Result |
