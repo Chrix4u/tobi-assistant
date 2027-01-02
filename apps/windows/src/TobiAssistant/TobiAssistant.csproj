@@ -39,6 +39,8 @@
     <None Include="tessdata\**\*.traineddata" CopyToOutputDirectory="PreserveNewest" />
     <!-- Embedded Unicode font for searchable-PDF export (Bitstream Vera licence). -->
     <None Include="fonts\DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" Link="fonts\DejaVuSans.ttf" />
+    <!-- Dynamically linked Liblouis plus exact source and license material, prepared by pinned script. -->
+    <None Update="liblouis\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

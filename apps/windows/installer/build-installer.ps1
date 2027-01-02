@@ -18,9 +18,15 @@ $version = (Select-Xml -Path "$root\src\TobiAssistant\TobiAssistant.csproj" `
 if (-not $version) { throw "Could not read <Version> from the csproj" }
 Write-Host "==> Building Tobi Assistant $version"
 
+Write-Host "==> Preparing verified Liblouis DLL, reviewed tables, notices and source"
+python "$repo\scripts\prepare_liblouis.py" windows --output "$root\src\TobiAssistant\liblouis"
+if ($LASTEXITCODE -ne 0) { throw "Liblouis preparation failed" }
+
 Write-Host "==> Publishing self-contained win-x64 build"
 dotnet publish "$root\src\TobiAssistant\TobiAssistant.csproj" -c Release -r win-x64 --self-contained true -o "$root\publish\win-x64"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+python "$repo\scripts\verify_liblouis_package.py" "$root\publish\win-x64\liblouis"
+if ($LASTEXITCODE -ne 0) { throw "Liblouis distribution validation failed" }
 
 $out = Join-Path $repo "download"
 New-Item -ItemType Directory -Force -Path $out | Out-Null

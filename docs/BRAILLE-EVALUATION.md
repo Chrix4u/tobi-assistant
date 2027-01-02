@@ -118,3 +118,14 @@ display support remain separate.
 ## 8. Independent text conversion
 
 Braille → Convert on both platforms now offers two-direction offline conversion of pasted print text and Unicode Braille with explicit code selection. Input is bounded at 50,000 UTF-16 characters; the UI invalidates results on changes to avoid exporting stale data. The forward preview names unsupported characters and blocks incomplete exports and the reverse preview expressly requires checking against the original. All leading, interior and trailing paragraph breaks survive the translation. No cloud service or liblouis bundle is involved. Contracted Grade 2, mathematical Braille and hardware acceptance remain open.
+
+
+## 9. Approved Liblouis integration (current candidate)
+
+The product owner approved compliant bundling. The pinned 3.40.0 engine uses
+the actual native widechar ABI, Unicode dot mode both ways, reviewed English
+UEB Grade 1 and Grade 2 tables, and corresponding source/licenses in both
+packages. See [LIBLOUIS-DISTRIBUTION.md](LIBLOUIS-DISTRIBUTION.md). Earlier
+unbundled descriptions above are historical. Contracted text and the linear
+maths fixture are tested against the real native library; physical acceptance,
+other national languages, and more complex mathematics remain open.

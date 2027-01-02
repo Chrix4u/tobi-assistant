@@ -136,7 +136,7 @@ against the reference Braille translator, but no Braille reader has used it yet
 and no physical Braille display is supported.
 
 **What Tobi writes:** uncontracted English Braille (UEB Grade 1) and 8-dot
-computer Braille. Contracted Grade 2 is not built in. Characters with no Braille
+computer Braille. Contracted Grade 2 is available in Convert when the bundled Liblouis engine loads. Characters with no Braille
 cell (for example ɛ and ɔ) are left out and listed on screen — never invented.
 
 **Windows.** Braille → Write. Hold the dot keys together and release to finish
@@ -159,8 +159,7 @@ those cells produces a print preview. Original paragraph breaks are retained.
 Results can be copied, print previews spoken, and complete forward
 translations exported as BRF (six-dot cells only) or PEF (including eight-dot).
 Unsupported characters are identified; incomplete forward translations
-cannot be copied as complete results or exported. Verify back-translation
-against the original; it is not contracted Grade 2. This runs locally.
+cannot be copied as complete results or exported. Verify back-translation against the original. The built-in Grade 1 and eight-dot modes remain available; select Liblouis Grade 2 for contracted conversion or Liblouis Grade 1 / linear maths for UEB expressions such as 2 + 3 = 5. This runs locally.
 
 **Learn Braille** (both platforms): five lessons — the alphabet, numbers,
 punctuation, the three signs (capital, number, letter) and words. Tobi asks for
@@ -472,3 +471,5 @@ lighting diagnosis, scene identification or navigation guidance. It never
 opens another page or uploads an image. The report may reflect the rendered or
 stored page rather than the physical scene. Device and screen-reader acceptance
 remain pending.
+
+Liblouis distribution and replacement instructions: [LIBLOUIS-DISTRIBUTION.md](LIBLOUIS-DISTRIBUTION.md). Physical Braille-reader/device acceptance remains required.

@@ -438,4 +438,7 @@
     <string name="original_view_appearance">Page appearance (offline)</string>
     <string name="original_view_appearance_page">Displayed page %1$d.</string>
     <string name="original_view_appearance_unavailable">The displayed page could not be sampled. No appearance report was generated.</string>
+    <string name="braille_liblouis_ready">Offline Liblouis %1$s — contracted and maths options</string>
+    <string name="braille_liblouis_unavailable">Liblouis is unavailable. Built-in Grade 1 and eight-dot modes remain available.</string>
+    <string name="braille_liblouis_loading">Checking the offline Liblouis engine…</string>
 </resources>

@@ -33,7 +33,18 @@ jobs:
       - name: Install Android platform and build tools
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018" > /dev/null
+
+      - name: Prepare pinned Android Liblouis package (all supported ABIs)
+        run: |
+          python3 ../../scripts/prepare_liblouis.py android --ndk "$ANDROID_HOME/ndk/27.2.12479018" --output app/build/generated/tobi-liblouis
+
+      - name: Upload Liblouis native package for device regression job
+        uses: actions/upload-artifact@v4
+        with:
+          name: liblouis-native-bundle
+          path: apps/android/app/build/generated/tobi-liblouis/
+          if-no-files-found: error
 
       # TA-001A P2-18: the artifact version is derived from the Gradle
       # versionName — never hard-coded.
@@ -92,13 +103,16 @@ jobs:
           ./gradlew --no-daemon :app:assembleRelease
 
       - name: Test release certificate guard
-        run: python3 -m unittest discover -s ../../scripts -p 'test_verify_android_signer.py'
+        run: |
+          python3 -m unittest discover -s ../../scripts -p 'test_verify_android_signer.py'
+          python3 -m unittest discover -s ../../scripts -p 'test_liblouis_package.py'
 
       - name: Verify signature and established release certificate
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           "$APKSIGNER" verify "$APK"
+          python3 ../../scripts/verify_liblouis_package.py "$APK"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             python3 ../../scripts/verify_android_signer.py "$APKSIGNER" "$APK"
           fi
@@ -132,16 +146,81 @@ jobs:
           sha256sum "${{ steps.version.outputs.apk_name }}" > "SHA256SUMS-android.txt"
           cat "SHA256SUMS-android.txt"
 
-      - name: Attach signed APK to the GitHub release
-        # Only an APK signed with the official keystore is release-worthy.
+      - name: Stage verified signed release APK and checksum
         if: startsWith(github.ref, 'refs/tags/v') && steps.keystore.outputs.signed == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@v4
         with:
-          prerelease: true
-          files: |
+          name: android-release-candidate
+          path: |
             apps/android/artifacts/${{ steps.version.outputs.apk_name }}
             apps/android/artifacts/SHA256SUMS-android.txt
+          if-no-files-found: error
 
       - name: Remove temporary keystores
         if: always()
         run: rm -f "$RUNNER_TEMP/tobi-release.jks" "$RUNNER_TEMP/ci.jks"
+
+  native-device:
+    name: Actual Android Liblouis JNI emulator regression
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: liblouis-native-bundle
+          path: apps/android/app/build/generated/tobi-liblouis
+      - name: Enable KVM for emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run real JNI device test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2 pinned
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: cd apps/android && chmod +x gradlew && ./gradlew --no-daemon :app:connectedDebugAndroidTest
+
+  publish:
+    name: Publish only after real native Android regression
+    runs-on: ubuntu-latest
+    needs: [build, native-device]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;34.0.0" > /dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release-candidate
+          path: verified-apk
+      - name: Independently verify downloaded release APK again
+        run: |
+          (cd verified-apk && sha256sum -c SHA256SUMS-android.txt)
+          APK="$(find verified-apk -maxdepth 1 -name '*.apk' -type f)"
+          test -n "$APK" && test "$(printf '%s\n' "$APK" | wc -l)" -eq 1
+          python3 scripts/verify_android_signer.py "$ANDROID_HOME/build-tools/34.0.0/apksigner" "$APK"
+          python3 scripts/verify_liblouis_package.py "$APK"
+      - name: Attach the verified APK directly as a QA pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            verified-apk/*.apk
+            verified-apk/SHA256SUMS-android.txt

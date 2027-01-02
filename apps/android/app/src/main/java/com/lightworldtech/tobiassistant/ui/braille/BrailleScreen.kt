@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,11 @@ import com.lightworldtech.tobiassistant.domain.braille.BrailleMode
 import com.lightworldtech.tobiassistant.domain.braille.BrailleTranslation
 import com.lightworldtech.tobiassistant.domain.braille.BrailleTranslator
 import com.lightworldtech.tobiassistant.domain.braille.BrailleTutor
+import com.lightworldtech.tobiassistant.domain.braille.LiblouisAssets
+import com.lightworldtech.tobiassistant.domain.braille.LiblouisEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -267,26 +273,64 @@ private fun ConvertTab(app: TobiApplication) {
     var status by remember { mutableStateOf("") }
     var toPrint by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(BrailleMode.UEB_GRADE1) }
+    var nativeEngine by remember { mutableStateOf<LiblouisEngine?>(null) }
+    var nativeTable by remember { mutableStateOf<String?>(null) }
+    var engineChecked by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    fun invalidate() { result = null; status = "" }
+    LaunchedEffect(app) {
+        nativeEngine = withContext(Dispatchers.IO) { LiblouisAssets.prepare(app) }
+        engineChecked = true
+    }
+    fun invalidate() { revision++; result = null; status = "" }
     Text(stringResource(R.string.braille_converter_intro), modifier = Modifier.semantics { heading() })
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !toPrint, onClick = { toPrint = false; invalidate() }, label = { Text(stringResource(R.string.braille_to_cells)) })
         FilterChip(selected = toPrint, onClick = { toPrint = true; invalidate() }, label = { Text(stringResource(R.string.braille_to_print)) })
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = mode == BrailleMode.UEB_GRADE1, onClick = { mode = BrailleMode.UEB_GRADE1; invalidate() }, label = { Text(stringResource(R.string.braille_mode_ueb)) })
-        FilterChip(selected = mode == BrailleMode.COMPUTER_8_DOT, onClick = { mode = BrailleMode.COMPUTER_8_DOT; invalidate() }, label = { Text(stringResource(R.string.braille_mode_computer)) })
+        FilterChip(selected = nativeTable == null && mode == BrailleMode.UEB_GRADE1, onClick = { nativeTable = null; mode = BrailleMode.UEB_GRADE1; invalidate() }, label = { Text(stringResource(R.string.braille_mode_ueb)) })
+        FilterChip(selected = nativeTable == null && mode == BrailleMode.COMPUTER_8_DOT, onClick = { nativeTable = null; mode = BrailleMode.COMPUTER_8_DOT; invalidate() }, label = { Text(stringResource(R.string.braille_mode_computer)) })
     }
+    nativeEngine?.let { engine ->
+        Text(stringResource(R.string.braille_liblouis_ready, engine.version), modifier = Modifier.semantics { heading() })
+        engine.tables.forEach { (table, label) ->
+            FilterChip(selected = nativeTable == table, onClick = { nativeTable = table; invalidate() }, label = { Text(label) })
+        }
+    } ?: Text(stringResource(if (engineChecked) R.string.braille_liblouis_unavailable else R.string.braille_liblouis_loading))
     OutlinedTextField(value = input, onValueChange = { input = it; invalidate() },
         label = { Text(stringResource(R.string.braille_converter_input)) }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 8)
     OutlinedButton(onClick = {
         invalidate()
-        try { result = BrailleConverter.convert(input, mode, toPrint); status = result!!.status }
-        catch (e: IllegalArgumentException) { status = e.message ?: context.getString(R.string.braille_export_failed) }
-        app.speaker.speakAnnouncement(status, interrupt = true)
-    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.braille_convert_now)) }
+        val currentRevision = revision
+        val capturedInput = input
+        val capturedMode = mode
+        val capturedDirection = toPrint
+        val capturedTable = nativeTable
+        val capturedEngine = nativeEngine
+        busy = true
+        scope.launch {
+            try {
+                val converted = withContext(Dispatchers.Default) {
+                    if (capturedTable != null) {
+                        checkNotNull(capturedEngine) { "Liblouis is unavailable." }
+                            .convert(capturedInput, capturedTable, capturedDirection)
+                    } else BrailleConverter.convert(capturedInput, capturedMode, capturedDirection)
+                }
+                if (currentRevision == revision) { result = converted; status = converted.status }
+            } catch (e: IllegalArgumentException) {
+                if (currentRevision == revision) status = e.message ?: context.getString(R.string.braille_export_failed)
+            } catch (e: IllegalStateException) {
+                if (currentRevision == revision) status = e.message ?: context.getString(R.string.braille_export_failed)
+            } finally {
+                busy = false
+                if (currentRevision == revision && status.isNotEmpty()) app.speaker.speakAnnouncement(status, interrupt = true)
+            }
+        }
+    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.braille_convert_now)) }
     if (status.isNotEmpty()) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     result?.let { converted ->
         OutlinedTextField(value = converted.output, onValueChange = {}, readOnly = true, minLines = 3, maxLines = 8,

@@ -45,9 +45,13 @@ public partial class BrailleView : UserControl
         KeyboardEntry.LostKeyboardFocus += (_, _) => { _heldDots.Clear(); _editor.Chord.Clear(); Refresh(); };
         LearnKeyboardEntry.LostKeyboardFocus += (_, _) => { _learnChord = 0; LearnBraille.Text = ""; };
         _liblouis = LiblouisTranslator.LoadDefault();
+        if (_liblouis != null)
+            foreach (var table in LiblouisTranslator.KnownTables.Where(t => _liblouis.Tables.Contains(t.File)))
+                ConvertMode.Items.Add(new ComboBoxItem { Content = table.Label, Tag = table.File });
         EngineNote.Text = _liblouis != null
-            ? "liblouis is available: contracted Grade 2 and math tables can be added. Tables found: " + string.Join(", ", _liblouis.Tables)
-            : "Contracted Braille (Grade 2) and Braille math tables come from the liblouis engine, which is not bundled with Tobi (licence decision pending — see docs/BRAILLE-EVALUATION.md). Tobi's built-in translator writes uncontracted English Grade 1 and 8-dot computer Braille.";
+            ? _liblouis.Name + " is available in Convert for contracted Grade 2 and UEB linear maths. No network needed. The chord editor remains the built-in Grade 1/eight-dot editor."
+            : "The Liblouis engine is unavailable. Built-in Grade 1 and eight-dot Braille remain available; no contracted output is simulated.";
+        Unloaded += (_, _) => { _liblouis?.Dispose(); _liblouis = null; };
         Refresh();
         _window.SetStatus("Braille. Write with F D S J K L as dots 1 to 6, or switch to the Learn tab.", speak: false);
         Focus();
@@ -249,7 +253,12 @@ public partial class BrailleView : UserControl
         try
         {
             var toPrint = ConvertDirection.SelectedIndex == 1;
-            _conversion = BrailleConverter.Convert(ConvertInput.Text,
+            if (ConvertMode.SelectedItem is ComboBoxItem { Tag: string table })
+            {
+                if (_liblouis == null) throw new InvalidOperationException("Liblouis is unavailable.");
+                _conversion = BrailleConverter.ConvertNative(ConvertInput.Text, _liblouis, table, toPrint);
+            }
+            else _conversion = BrailleConverter.Convert(ConvertInput.Text,
                 ConvertMode.SelectedIndex == 1 ? BrailleMode.Computer8Dot : BrailleMode.UebGrade1, toPrint);
             ConvertResult.Text = _conversion.Output;
             ConvertStatus.Text = _conversion.Status;
@@ -258,7 +267,7 @@ public partial class BrailleView : UserControl
             ConvertPef.IsEnabled = _conversion.CanExportBraille;
             ConvertBrf.IsEnabled = _conversion.CanExportBraille && _conversion.Translation!.Cells.All(cell => cell < 64);
         }
-        catch (ArgumentException ex) { ConvertStatus.Text = ex.Message; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { ConvertStatus.Text = ex.Message; }
         _services.Speaker.SpeakAnnouncement(ConvertStatus.Text, interrupt: true);
     }
 
