@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Tobi Assistant"
         Width="1280" Height="860"
-        MinWidth="940" MinHeight="600"
+        MinWidth="940" MinHeight="480"
         WindowState="Maximized"
         Background="{DynamicResource Tobi.Background}"
         Closing="MainWindow_OnClosing">
@@ -39,9 +39,22 @@
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                 </StackPanel>
 
+                <!-- Version / privacy footer (expanded state only) -->
+                <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom" Margin="18,10,18,16">
+                    <TextBlock x:Name="VersionLabel" FontSize="12"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
+                    <TextBlock Text="All processing happens on this PC."
+                               FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
+                </StackPanel>
+
                 <!-- Navigation: each button keeps its FULL accessible name in every state;
-                     only the visible label shortens in the compact rail. -->
-                <StackPanel x:Name="NavPanel" DockPanel.Dock="Top" Margin="0,8">
+                     only the visible label shortens in the compact rail. The list scrolls only on a
+                     very short window (the minimum height is 480 px so that the window fits a 1080p
+                     display at 200 % scaling); it is docked after the footer so the footer can
+                     never be squeezed out. -->
+                <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="NavPanel" Margin="0,8">
                     <Button x:Name="NavHome" Style="{StaticResource Tobi.NavButton}"
                             Content="_Home" Click="NavHome_Click"
                             AutomationProperties.HelpText="Continue reading and quick actions"/>
@@ -61,15 +74,7 @@
                             Content="_Settings" Click="NavSettings_Click"
                             AutomationProperties.HelpText="Speech, appearance, privacy"/>
                 </StackPanel>
-
-                <!-- Version / privacy footer (expanded state only) -->
-                <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom" Margin="18,10,18,16">
-                    <TextBlock x:Name="VersionLabel" FontSize="12"
-                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
-                    <TextBlock Text="All processing happens on this PC."
-                               FontSize="12" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
-                </StackPanel>
+                </ScrollViewer>
 
                 <!-- spacer -->
                 <Border/>

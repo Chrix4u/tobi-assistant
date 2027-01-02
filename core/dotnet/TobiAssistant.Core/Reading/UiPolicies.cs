@@ -14,7 +14,7 @@ public sealed record DateRange(DateOnly? From, DateOnly? To)
     /// <summary>Null when the range is usable, otherwise a message for the user.</summary>
     public string? ValidationError =>
         From is { } from && To is { } to && from > to
-            ? $"The “to” date ({to: d MMM yyyy}) is before the “from” date ({from: d MMM yyyy})."
+            ? $"The “to” date ({to.ToString("d MMM yyyy")}) is before the “from” date ({from.ToString("d MMM yyyy")})."
             : null;
 
     public bool IsValid => ValidationError == null;

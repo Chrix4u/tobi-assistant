@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 using TobiAssistant.Core.Reading;
 
@@ -16,6 +17,18 @@ public class DateRangeTests
         var reversed = new DateRange(new DateOnly(2027, 1, 10), new DateOnly(2027, 1, 2));
         Assert.False(reversed.IsValid);
         Assert.Contains("before", reversed.ValidationError);
+        // The message is read aloud and shown in the error line: both dates appear, with no stray spacing
+        // (the first Windows render showed "( 2 Jan 2027)" because the format string kept a leading space).
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-GB");
+            Assert.Equal("The “to” date (2 Jan 2027) is before the “from” date (10 Jan 2027).", reversed.ValidationError);
+            CultureInfo.CurrentCulture = new CultureInfo("fr-FR");
+            Assert.Contains("2 janv. 2027", reversed.ValidationError);   // the user's own date format, in every culture
+        }
+        finally { CultureInfo.CurrentCulture = previousCulture; }
+        Assert.DoesNotContain("  ", reversed.ValidationError);
         Assert.True(new DateRange(new DateOnly(2027, 1, 2), new DateOnly(2027, 1, 2)).IsValid);   // same day is a valid one-day range
         Assert.True(new DateRange(new DateOnly(2027, 1, 2), null).IsValid);
         Assert.True(new DateRange(null, new DateOnly(2027, 1, 2)).IsSet);

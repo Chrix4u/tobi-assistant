@@ -189,7 +189,17 @@ internal static class Program
                 $"filter row bottom {filter.Bottom:0.#}, dates top {dates.Top:0.#}");
             Check($"{name}: reading dates do not cover the document list", dates.Bottom <= Bounds(ListOf(view), view).Top + 0.5,
                 $"dates bottom {dates.Bottom:0.#}, list top {Bounds(ListOf(view), view).Top:0.#}");
-            Check($"{name}: document list stays usable (height ≥ 120)", listHeight >= 120, $"list height {listHeight:0.#}");
+            // 940 × 600 is the smallest window with the navigation expanded and the reading dates
+            // shown: the filter row wraps to two lines and the three date groups stack, so the list
+            // shows one item at a time. Everything larger keeps at least two items in view.
+            var minList = w <= 940 ? 72 : 120;
+            Check($"{name}: document list stays usable (height ≥ {minList})", listHeight >= minList, $"list height {listHeight:0.#}");
+            if (w <= 940)
+            {
+                var firstItem = listBox.Items.Count > 0 ? (ListBoxItem)listBox.ItemContainerGenerator.ContainerFromIndex(0) : null;
+                Check($"{name}: a full document row fits in the list", firstItem != null && Bounds(firstItem, view).Height <= listHeight + 0.5,
+                    firstItem == null ? "no row" : $"row {Bounds(firstItem, view).Height:0.#} px in a {listHeight:0.#} px list");
+            }
             Check($"{name}: no control is clipped on the right",
                 Descendants<DatePicker>(view).All(p => Bounds(p, view).Right <= view.ActualWidth + 0.5),
                 $"view width {view.ActualWidth:0.#}, rightmost picker {Descendants<DatePicker>(view).Select(p => Bounds(p, view).Right).DefaultIfEmpty(0).Max():0.#}");
@@ -216,6 +226,44 @@ internal static class Program
                 Check($"{name}: picker “{label}” placeholder never wraps", watermark != null && watermark.TextWrapping == TextWrapping.NoWrap,
                     watermark == null ? "watermark text not found" : $"wrapping {watermark.TextWrapping}, text “{watermark.Text}”");
             }
+        }
+
+        // The two one-keystroke ways to get a longer list at the minimum window size.
+        {
+            var small = (DocumentsView)window.CurrentView;
+            ShowDateFilters(small);
+            window.ApplySidebar(SidebarState.Expanded, announce: false);
+            var hidden = ListHeightAt(shellContent, 940, 600, small, output, "documents-no-dates-940x600");
+            Check("hiding the reading dates at 940 × 600 gives the list at least 120 px", hidden >= 120, $"list height {hidden:0.#}");
+            ShowDateFilters(small);
+            window.ApplySidebar(SidebarState.Hidden, announce: false);
+            var noNav = ListHeightAt(shellContent, 940, 600, small, output, "documents-dates-no-navigation-940x600");
+            Check("hiding the navigation at 940 × 600 gives the list at least 120 px", noNav >= 120, $"list height {noNav:0.#}");
+            window.ApplySidebar(SidebarState.Expanded, announce: false);
+
+            // 940 × 480: the minimum window height (a 1080p display at 200 % scaling offers about
+            // 960 × 540). Nothing may be clipped: the list keeps one full item and the page scrolls.
+            var page = (ScrollViewer)small.FindName("PageScroll");
+            ListHeightAt(shellContent, 940, 480, small, output, "documents-dates-940x480-top");
+            var shortList = Bounds(ListOf(small), small).Height;
+            Check("at 940 × 480 the list still shows a full item (height ≥ 72)", shortList >= 72, $"list height {shortList:0.#}");
+            Check("at 940 × 480 the page scrolls instead of clipping the action buttons", page.ScrollableHeight > 0 && page.ExtentHeight > page.ViewportHeight,
+                $"viewport {page.ViewportHeight:0.#} px, extent {page.ExtentHeight:0.#} px");
+            var actions = (FrameworkElement)small.FindName("ActionsRow");
+            page.ScrollToEnd();
+            Pump(120);
+            Render(shellContent, 940, 480, 1.0, output, "documents-dates-940x480-scrolled");
+            Renders.Add("documents-dates-940x480-scrolled.png");
+            var actionsBounds = Bounds(actions, page);
+            Check("at 940 × 480 the action buttons are reachable by scrolling", actionsBounds.Bottom <= page.ActualHeight + 0.5,
+                $"actions bottom at {actionsBounds.Bottom:0.#} px in a {page.ActualHeight:0.#} px viewport after scrolling");
+            var navScroll = Descendants<ScrollViewer>((FrameworkElement)window.FindName("Sidebar")).First();
+            Check("at 940 × 480 the sidebar navigation scrolls and keeps its footer", navScroll.ScrollableHeight > 0 &&
+                ((FrameworkElement)window.FindName("SidebarFooter")).Shown() &&
+                Bounds((FrameworkElement)window.FindName("SidebarFooter"), (FrameworkElement)window.FindName("Sidebar")).Bottom <= ((FrameworkElement)window.FindName("Sidebar")).ActualHeight + 0.5,
+                $"navigation viewport {navScroll.ViewportHeight:0.#} px, extent {navScroll.ExtentHeight:0.#} px");
+            page.ScrollToTop();
+            ListHeightAt(shellContent, 1280, 860, small, output);
         }
 
         // A chosen date must appear in the field, on one line (long date pattern = the longest form).
@@ -311,8 +359,27 @@ internal static class Program
 
     private static void ShowDateFilters(DocumentsView view)
     {
-        var toggle = (Button)view.FindName("ToggleDatesButton");
-        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // The button toggles: only click it when the panel is hidden (the earlier runs clicked a
+        // second time and hid the very panel they were about to inspect).
+        var panel = (FrameworkElement)view.FindName("DateFilters");
+        if (panel.Visibility == Visibility.Visible) return;
+        ((Button)view.FindName("ToggleDatesButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    private static void HideDateFilters(DocumentsView view)
+    {
+        var panel = (FrameworkElement)view.FindName("DateFilters");
+        if (panel.Visibility != Visibility.Visible) return;
+        ((Button)view.FindName("ToggleDatesButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    /// <summary>Height of the document list at a given window size (the view is laid out by rendering).</summary>
+    private static double ListHeightAt(FrameworkElement shellContent, int w, int h, DocumentsView view, string output, string? render = null)
+    {
+        if (render != null) { Render(shellContent, w, h, 1.0, output, render); Renders.Add($"{render}.png"); }
+        else Render(shellContent, w, h, 1.0, output, "_probe");
+        File.Delete(Path.Combine(output, "_probe.png"));
+        return Bounds(ListOf(view), view).Height;
     }
 
     private static bool IsSingleLine(DatePickerTextBox text)
@@ -491,11 +558,29 @@ internal static class Program
         Render(shellContent, 1280, 860, 1.0, output, name);
         Renders.Add($"{name}.png");
 
-        // Smallest supported window: the reading area must remain usable.
+        // Smallest supported window (940 × 600): the reading area must remain usable.
         Render(shellContent, 940, 600, 1.0, output, "reader-reading-full-940x600");
         Renders.Add("reader-reading-full-940x600.png");
         var textHeight = Bounds((FrameworkElement)reader.FindName("DocViewer"), reader).Height;
-        Check("reading area stays usable at the minimum window size (≥ 200 px)", textHeight >= 200, $"text area {textHeight:0.#} px");
+        Check("reading area stays usable at 940 × 600 (≥ 200 px)", textHeight >= 200, $"text area {textHeight:0.#} px");
+
+        // 940 × 480 (minimum height, a 1080p display at 200 % scaling): with the playback panel
+        // collapsed — its own control, or Control+Shift+P — the text keeps at least 200 px.
+        Render(shellContent, 940, 480, 1.0, output, "reader-reading-full-940x480");
+        Renders.Add("reader-reading-full-940x480.png");
+        var expandedText = Bounds((FrameworkElement)reader.FindName("DocViewer"), reader).Height;
+        Check("at 940 × 480 the reading area is still shown with every panel open (≥ 100 px)", expandedText >= 100,
+            $"text area {expandedText:0.#} px with the playback panel open");
+        reader.SetPlaybackCollapsed(true, announce: false);       // its own toggle, or Control+Shift+P
+        Pump(150);
+        name = "reader-reading-compact-940x480";
+        Render(shellContent, 940, 480, 1.0, output, name);
+        Renders.Add($"{name}.png");
+        var shortText = Bounds((FrameworkElement)reader.FindName("DocViewer"), reader).Height;
+        Check("at 940 × 480 the reading area stays usable (≥ 200 px) with the playback panel collapsed", shortText >= 200,
+            $"text area {shortText:0.#} px");
+        reader.SetPlaybackCollapsed(false, announce: false);
+        Pump(150);
 
         ThemeManager.Apply(ThemeMode.HighContrast, false);
         name = "reader-reading-highcontrast-1280x860";

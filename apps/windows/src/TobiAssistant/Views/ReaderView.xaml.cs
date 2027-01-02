@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using TobiAssistant.Core;
 using TobiAssistant.Core.Reading;
@@ -507,8 +508,8 @@ public partial class ReaderView : UserControl
         OriginalImage.Height = _originalBitmap.Height;
         OriginalCanvasHost.Width = _originalBitmap.Width;
         OriginalCanvasHost.Height = _originalBitmap.Height;
-        if (!_originalZoomedByUser) FitOriginalToWidth();     // may be a no-op before the first layout
-        else ApplyOriginalScale();
+        if (_originalZoomedByUser) ApplyOriginalScale();
+        else FitOriginalToWidthWhenLaidOut();
         RefreshOriginalHighlight();
     }
 
@@ -662,6 +663,21 @@ public partial class ReaderView : UserControl
         if (OriginalImage.Width <= 0 || OriginalScroll.ViewportWidth <= 40) return;
         _originalScale = Math.Max(0.25, Math.Min(5.0, (OriginalScroll.ViewportWidth - 24) / OriginalImage.Width));
         ApplyOriginalScale();
+    }
+
+    /// <summary>
+    /// The page is usually shown before the view has been laid out (the Original panel has just
+    /// become visible, so its viewport is still 0). Rather than relying only on the viewport's
+    /// SizeChanged — which is not raised in every host — the fit runs now when the viewport is
+    /// known and otherwise once the current layout pass is over.
+    /// </summary>
+    private void FitOriginalToWidthWhenLaidOut()
+    {
+        if (OriginalScroll.ViewportWidth > 40) { FitOriginalToWidth(); return; }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_originalZoomedByUser && OriginalImage.Source != null) FitOriginalToWidth();
+        }));
     }
 
     /// <summary>The scale currently applied to the original page (for UI regression checks).</summary>

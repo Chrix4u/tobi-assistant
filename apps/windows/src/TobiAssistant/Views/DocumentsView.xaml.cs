@@ -33,6 +33,14 @@ public partial class DocumentsView : UserControl
         _window = window;
         _services = services;
         Loaded += (_, _) => ApplyDatePlaceholders();
+        // The list takes whatever height the header rows leave, but never less than one full item;
+        // the rows change height when the filter row or the reading dates wrap, so recompute then too.
+        LayoutRoot.SizeChanged += (_, _) => UpdateListMaxHeight();
+        FilterRow.SizeChanged += (_, _) => UpdateListMaxHeight();
+        DateFilters.SizeChanged += (_, _) => UpdateListMaxHeight();
+        // On a short window the view scrolls: whatever receives keyboard focus (Tab, arrow keys in
+        // the list) is brought into view, so the action buttons can never stay out of sight.
+        GotKeyboardFocus += (_, e) => { if (e.NewFocus is FrameworkElement focused && !ReferenceEquals(focused, this)) focused.BringIntoView(); };
         // §5: 300 ms debounce — typing stays responsive on huge libraries.
         _searchDebounce = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -203,6 +211,26 @@ public partial class DocumentsView : UserControl
 
     /// <summary>Shows or hides the reading-date filters and announces the new state.</summary>
     private void ToggleDates_Click(object sender, RoutedEventArgs e) => SetDateFiltersVisible(DateFilters.Visibility != Visibility.Visible);
+
+    /// <summary>
+    /// Caps the list at the height left by the other rows. Inside the page scroller the list is
+    /// measured with unlimited height, so without this cap it would grow with the library instead of
+    /// scrolling (and would stop virtualizing). Below one full item (72 px) the list stops shrinking
+    /// and the page scrolls instead, which keeps the action buttons reachable on short windows.
+    /// </summary>
+    private void UpdateListMaxHeight()
+    {
+        var rows = LayoutRoot.RowDefinitions;
+        double chrome = 0;
+        for (var i = 0; i < rows.Count; i++)
+            if (i != ListRow) chrome += rows[i].ActualHeight;          // row heights include the row's margins
+        var available = PageScroll.ViewportHeight - chrome;
+        DocumentList.MaxHeight = double.IsNaN(available) || double.IsInfinity(available)
+            ? double.PositiveInfinity
+            : Math.Max(rows[ListRow].MinHeight, available);
+    }
+
+    private const int ListRow = 4;
 
     private void SetDateFiltersVisible(bool visible)
     {
