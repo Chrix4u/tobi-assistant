@@ -835,6 +835,14 @@ public partial class ReaderView : UserControl
             "Hide the toolbar, search and view controls; only the text, the play button and Stop remain. " +
             "Press Escape or Control Shift D to leave.");
         distractionFree.Click += (s, args) => SetDistractionFree(true, announce: true);
+        var insights = new MenuItem { Header = "Document _insights (offline)…" };
+        insights.Click += (_, _) =>
+        {
+            if (_document == null || _index == null) return;
+            Stop_Click(this, new RoutedEventArgs());
+            var dialog = new DocumentInsightsWindow(_document, _index) { Owner = _window };
+            if (dialog.ShowDialog() == true && dialog.SelectedGlobalIndex is int target) Skip(target);
+        };
         var addBookmark = new MenuItem { Header = "Add _bookmark at reading position" };
         addBookmark.Click += AddBookmark_Click;
         var bookmarkList = new MenuItem { Header = "Show _bookmark list" };
@@ -857,6 +865,7 @@ public partial class ReaderView : UserControl
         share.Click += Share_Click;
         menu.Items.Add(distractionFree);
         menu.Items.Add(new Separator());
+        menu.Items.Add(insights);
         menu.Items.Add(addBookmark);
         menu.Items.Add(bookmarkList);
         menu.Items.Add(new Separator());

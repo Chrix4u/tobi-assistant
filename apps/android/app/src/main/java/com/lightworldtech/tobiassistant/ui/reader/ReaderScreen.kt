@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +71,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +91,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
+import com.lightworldtech.tobiassistant.domain.DocumentInsights
+import com.lightworldtech.tobiassistant.domain.DocumentInsightReport
+import com.lightworldtech.tobiassistant.domain.TobiDocument
 import com.lightworldtech.tobiassistant.domain.BlockKind
 import com.lightworldtech.tobiassistant.domain.FlatParagraph
 import com.lightworldtech.tobiassistant.domain.SentenceIndex
@@ -136,6 +144,7 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
     var showBookmarks by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    var showInsights by remember(documentId) { mutableStateOf(false) }
 
     val exportTextLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -419,12 +428,22 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
         )
     }
 
+    if (showInsights && doc != null) {
+        DocumentInsightsDialog(doc, sentences, onClose = { showInsights = false }, onJump = { index ->
+            showInsights = false; vm.jumpTo(index)
+        })
+    }
+
     if (showMenu) {
         AlertDialog(
             onDismissRequest = { showMenu = false },
             title = { Text(stringResource(R.string.reader_export)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (doc != null) {
+                        BigButton(text = stringResource(R.string.reader_insights), description = stringResource(R.string.reader_insights),
+                            onClick = { showMenu = false; vm.stop(); showInsights = true })
+                    }
                     // §3: Follow Reading toggle + Return to position
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -953,6 +972,59 @@ private fun NavButton(label: String, description: String, onClick: () -> Unit) {
     ) {
         Text(label, style = MaterialTheme.typography.titleLarge)
     }
+}
+
+/** Source excerpts are calculated locally and always show their reading location. */
+@Composable
+private fun DocumentInsightsDialog(doc: TobiDocument, index: SentenceIndex, onClose: () -> Unit, onJump: (Int) -> Unit) {
+    var query by remember(doc) { mutableStateOf("") }
+    var report by remember(doc) { mutableStateOf<DocumentInsightReport?>(null) }
+    var status by remember(doc) { mutableStateOf("") }
+    var loading by remember(doc) { mutableStateOf(false) }
+    var revision by remember(doc) { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun run(overview: Boolean) {
+        val currentRevision = ++revision
+        val captured = query
+        report = null
+        loading = true
+        status = context.getString(R.string.reader_insights_loading)
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    if (overview) DocumentInsights.overview(doc, index) else DocumentInsights.find(doc, index, captured)
+                }
+                if (currentRevision == revision) {
+                    report = result
+                    status = context.getString(R.string.reader_insights_status, result.items.size, result.totalPages, result.unreadablePages, result.lowConfidencePages)
+                        + " " + context.getString(if (overview) R.string.reader_insights_sample else R.string.reader_insights_matches)
+                        + if (result.items.isEmpty()) " " + context.getString(R.string.reader_insights_no_matches) else ""
+                }
+            } catch (e: IllegalArgumentException) { if (currentRevision == revision) status = e.message.orEmpty() }
+            finally { loading = false }
+        }
+    }
+    AlertDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.reader_insights)) }, text = {
+        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.reader_insights_intro))
+            OutlinedTextField(value = query, onValueChange = { query = it; revision++; report = null; status = "" },
+                label = { Text(stringResource(R.string.reader_insights_query)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+            BigButton(text = stringResource(R.string.reader_insights_find), description = stringResource(R.string.reader_insights_find), enabled = !loading, onClick = { run(false) })
+            BigButton(text = stringResource(R.string.reader_insights_overview), description = stringResource(R.string.reader_insights_overview), enabled = !loading, onClick = { run(true) })
+            if (status.isNotEmpty()) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            report?.items?.forEach { excerpt ->
+                val location = stringResource(R.string.reader_insights_location, excerpt.pageIndex + 1, excerpt.paragraphIndex + 1)
+                Text(location, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                if (excerpt.lowConfidence) Text(stringResource(R.string.reader_insights_low_confidence), color = MaterialTheme.colorScheme.error)
+                if (excerpt.queryTerms > 0) Text(stringResource(R.string.reader_insights_term_count, excerpt.matchedTerms, excerpt.queryTerms))
+                Text(excerpt.text)
+                BigButton(text = stringResource(R.string.reader_insights_open, excerpt.pageIndex + 1, excerpt.paragraphIndex + 1),
+                    description = stringResource(R.string.reader_insights_open, excerpt.pageIndex + 1, excerpt.paragraphIndex + 1),
+                    onClick = { onJump(excerpt.globalIndex) })
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } })
 }
 
 @Composable
