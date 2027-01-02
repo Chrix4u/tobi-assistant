@@ -317,6 +317,9 @@ internal static class Program
                 $"“{shown}”, text view {(text != null && TextIsHosted(text) ? "hosted" : "NOT hosted")}");
             Check($"chosen dates stay on one line ({label})", text != null && IsSingleLine(text),
                 text == null ? "no text box" : $"“{shown}” in {Bounds(text, typed).Height:0.#} px");
+            var fieldBox = Bounds(picker, typed);
+            Check($"a long date does not widen the field ({label})", fieldBox.Width <= 210.5 && fieldBox.Right <= typed.ActualWidth + 0.5,
+                $"{fieldBox.Width:0.#} px wide, right edge {fieldBox.Right:0.#} px in a {typed.ActualWidth:0.#} px view");
             picker.SelectedDateFormat = DatePickerFormat.Short;
             picker.SelectedDate = null;
         }
@@ -376,8 +379,23 @@ internal static class Program
                 var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
                 Check($"{file}: picker text stays on one line at {scale:0%} font", text != null && IsSingleLine(text), text?.Text ?? "");
             }
+            Check($"{file}: no date field is clipped on the right at {scale:0%} font",
+                Descendants<DatePicker>(view).All(p => Bounds(p, view).Right <= view.ActualWidth + 0.5),
+                $"view width {view.ActualWidth:0.#}, rightmost field {Descendants<DatePicker>(view).Select(p => Bounds(p, view).Right).DefaultIfEmpty(0).Max():0.#}");
+            // The font scale must reach every interface text: tool buttons (fixed 15 pt before this
+            // correction), the navigation width (so full labels are not clipped) and the fields.
+            var toggleText = Descendants<FrameworkElement>((Button)view.FindName("ToggleDatesButton")).FirstOrDefault(d => d is TextBlock || d.GetType().Name == "AccessText");
+            Check($"{file}: toolbar buttons follow the font scale", toggleText != null && System.Windows.Documents.TextElement.GetFontSize(toggleText) >= 15 * scale - 0.5,
+                toggleText == null ? "no text element" : $"{System.Windows.Documents.TextElement.GetFontSize(toggleText):0.#} pt ({toggleText.GetType().Name}), expected ≥ {15 * scale:0.#}");
+            var column = (ColumnDefinition)window.FindName("SidebarColumn");
+            Check($"{file}: the navigation widens with the font so its labels are not clipped", Math.Abs(column.ActualWidth - 240 * scale) < 0.5,
+                $"{column.ActualWidth:0.#} px, expected {240 * scale:0.#} px");
+            var navLabel = Descendants<FrameworkElement>((Button)window.FindName("NavDocuments")).FirstOrDefault(d => d is TextBlock || d.GetType().Name == "AccessText");
+            Check($"{file}: the full navigation labels fit at {scale:0%} font", navLabel != null && Bounds(navLabel, (FrameworkElement)window.FindName("Sidebar")).Right <= column.ActualWidth + 0.5,
+                navLabel == null ? "no label" : $"label right edge {Bounds(navLabel, (FrameworkElement)window.FindName("Sidebar")).Right:0.#} px in a {column.ActualWidth:0.#} px column");
         }
         UiScale.Apply(1.0);
+        window.ApplySidebar(SidebarState.Expanded, announce: false);
 
         window.ShowDocuments();
         var densityView = (DocumentsView)window.CurrentView;

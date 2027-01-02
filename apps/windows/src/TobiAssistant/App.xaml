@@ -17,6 +17,28 @@
         <!-- Base text scale for high legibility (primary users are blind or
              partially sighted); the user can raise it further in Settings. -->
         <sys:Double x:Key="Tobi.BaseFontSize" xmlns:sys="clr-namespace:System;assembly=mscorlib">18</sys:Double>
+        <!-- Date fields have ONE width so that all six line up and a date-range group wraps as a
+             whole; a long date scrolls inside its field instead of widening it past the edge of the
+             window (the typed-date render showed a picker growing to 310 px). Scales with the font. -->
+        <sys:Double x:Key="Tobi.DatePickerWidth" xmlns:sys="clr-namespace:System;assembly=mscorlib">210</sys:Double>
+        <!-- Every interface text size, so that the Font scale setting reaches all of them
+             (tool buttons, primary buttons, headings, reader toolbar, home page), not only the
+             controls that already used Tobi.BaseFontSize. Updated together by Services/UiScale. -->
+        <sys:Double x:Key="Tobi.Font12" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
+        <sys:Double x:Key="Tobi.Font13" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
+        <sys:Double x:Key="Tobi.Font14" xmlns:sys="clr-namespace:System;assembly=mscorlib">14</sys:Double>
+        <sys:Double x:Key="Tobi.Font15" xmlns:sys="clr-namespace:System;assembly=mscorlib">15</sys:Double>
+        <sys:Double x:Key="Tobi.Font16" xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
+        <sys:Double x:Key="Tobi.Font17" xmlns:sys="clr-namespace:System;assembly=mscorlib">17</sys:Double>
+        <sys:Double x:Key="Tobi.Font18" xmlns:sys="clr-namespace:System;assembly=mscorlib">18</sys:Double>
+        <sys:Double x:Key="Tobi.Font19" xmlns:sys="clr-namespace:System;assembly=mscorlib">19</sys:Double>
+        <sys:Double x:Key="Tobi.Font20" xmlns:sys="clr-namespace:System;assembly=mscorlib">20</sys:Double>
+        <sys:Double x:Key="Tobi.Font21" xmlns:sys="clr-namespace:System;assembly=mscorlib">21</sys:Double>
+        <sys:Double x:Key="Tobi.Font22" xmlns:sys="clr-namespace:System;assembly=mscorlib">22</sys:Double>
+        <sys:Double x:Key="Tobi.Font24" xmlns:sys="clr-namespace:System;assembly=mscorlib">24</sys:Double>
+        <sys:Double x:Key="Tobi.Font28" xmlns:sys="clr-namespace:System;assembly=mscorlib">28</sys:Double>
+        <sys:Double x:Key="Tobi.Font30" xmlns:sys="clr-namespace:System;assembly=mscorlib">30</sys:Double>
+        <sys:Double x:Key="Tobi.Font34" xmlns:sys="clr-namespace:System;assembly=mscorlib">34</sys:Double>
 
         <!-- Clearly visible keyboard focus indicator: a 3px accent rounded
              rectangle placed just outside the control. -->
@@ -99,7 +121,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Primary}"/>
             <Setter Property="MinHeight" Value="48"/>
             <Setter Property="MinWidth" Value="150"/>
-            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font20}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -139,7 +161,7 @@
             <Setter Property="MinHeight" Value="38"/>
             <Setter Property="MinWidth" Value="72"/>
             <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font15}"/>
             <Setter Property="FontWeight" Value="Normal"/>
         </Style>
 
@@ -345,7 +367,7 @@
             <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="MinWidth" Value="210"/>
+            <Setter Property="Width" Value="{DynamicResource Tobi.DatePickerWidth}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="2,0"/>
             <Setter Property="Margin" Value="4,3"/>
@@ -407,18 +429,18 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="6"/>
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font16}"/>
         </Style>
         <Style TargetType="CalendarDayButton">
             <Setter Property="MinWidth" Value="36"/>
             <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font16}"/>
             <Setter Property="Margin" Value="1"/>
         </Style>
         <Style TargetType="CalendarButton">
             <Setter Property="MinWidth" Value="36"/>
             <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font16}"/>
             <Setter Property="Margin" Value="1"/>
         </Style>
 
@@ -430,7 +452,7 @@
         </Style>
 
         <Style x:Key="Tobi.SectionHeader" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font22}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="2,16,2,8"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
@@ -438,7 +460,7 @@
         </Style>
 
         <Style x:Key="Tobi.Subtle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font14}"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.TextSubtle}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
@@ -508,7 +530,7 @@
 
         <!-- Reader paragraph (Accessible Reading View; scale/spacing from settings) -->
         <Style x:Key="ReaderText" TargetType="Paragraph">
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.Font22}"/>
             <Setter Property="LineHeight" Value="34"/>
             <Setter Property="Margin" Value="0,10"/>
         </Style>

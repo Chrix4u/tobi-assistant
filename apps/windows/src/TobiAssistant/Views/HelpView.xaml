@@ -9,55 +9,55 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Help and quick start" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,16"/>
+        <TextBlock Grid.Row="0" Text="Help and quick start" FontSize="{DynamicResource Tobi.Font30}" FontWeight="SemiBold" Margin="0,0,0,16"/>
 
         <ScrollViewer Grid.Row="1">
             <StackPanel MaxWidth="900" HorizontalAlignment="Left" Margin="0,0,20,0">
-                <TextBlock Text="Quick start" FontSize="22" FontWeight="SemiBold" Margin="0,12,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Quick start" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,12,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Tobi Assistant reads printed and digital documents aloud, entirely on this computer. Start with Open Document to pick a photo or PDF. Everything you import is kept under My Documents, and Tobi remembers where you stopped reading."/>
 
-                <TextBlock Text="Reading aloud" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Reading aloud" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Press Read aloud (Alt+R) to start; the same button becomes Pause. Stop (Alt+S) ends reading and keeps your position. The speed slider at the bottom changes the reading speed live. If speech hits an error, Tobi tells you and keeps your place — it never skips a sentence silently."/>
 
-                <TextBlock Text="Moving around" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Moving around" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="‹ and › move one sentence. ‹¶ and ¶› move one paragraph. « and » move one page. Every move announces the new position, and Tobi warns you when a page was recognized with low confidence."/>
 
-                <TextBlock Text="Search and bookmarks" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Search and bookmarks" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Press Ctrl+F and type a word or phrase; results are listed with page numbers and Enter jumps to one. Bookmark (Alt+B) marks the current sentence; the bookmark list shows and deletes bookmarks."/>
 
-                <TextBlock Text="Two views of your document" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Two views of your document" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Reading view shows structured text with the spoken sentence highlighted. Original view shows the original page exactly as printed — zoom with the buttons or Ctrl+mouse wheel — and highlights the reading region when coordinates are available. Switch any time with the Reading view / Original view options in the toolbar; both views stay on the same page."/>
 
-                <TextBlock Text="Finding documents" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Finding documents" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="My Documents searches titles, original file names AND the text inside every page. Filter by type (PDF or images/scans), reading status (unread, in progress, completed), bookmarks, and import, last-opened or READING dates. Sorting by title, newest, oldest and recently read is instant even on large libraries. Clear filters resets everything at once."/>
 
-                <TextBlock Text="Reprocessing a document" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Reprocessing a document" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Reprocess re-runs extraction with the current reading engine — for example after an update improves how columns, tables or broken text layers are handled. The document itself, your reading history and your bookmarks are preserved; bookmarks are moved to the nearest matching sentence and any that could only move to their page are reported."/>
 
-                <TextBlock Text="Exporting" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Exporting" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Export text or a searchable PDF from the toolbar. The searchable PDF keeps the original page image and adds invisible, selectable text underneath — it opens in any PDF reader. Ghanaian letters and special characters are preserved. Characters that cannot be embedded are transcribed and reported, never dropped silently. Share reveals the exported file in Explorer."/>
 
-                <TextBlock Text="Keyboard shortcuts" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Keyboard shortcuts" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Alt+O open a document. Alt+R read aloud / pause. Alt+S stop. Alt+B bookmark. Ctrl+F search. Alt+Back back. All buttons also work with Tab and the arrow keys, and every control is labelled for Narrator, NVDA and JAWS."/>
 
-                <TextBlock Text="Privacy" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Privacy" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="Tobi Assistant makes no network calls at all: your documents never leave this computer. Recognition, reading, search and export all happen locally, and the installed Windows voices work offline. In Settings you can permanently delete one document or everything Tobi has stored; if any files fail to delete, Tobi tells you."/>
 
-                <TextBlock Text="Troubleshooting" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,2"/>
-                <TextBlock TextWrapping="Wrap" FontSize="18"
+                <TextBlock Text="Troubleshooting" FontSize="{DynamicResource Tobi.Font22}" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
                            Text="If a page recognizes poorly, import a clearer copy. If speech does not start, check the installed voices in Settings. Password-protected PDFs are refused with a clear message. For anything else, every error is spoken and shown in the status bar — nothing fails silently."/>
 
-                <TextBlock TextWrapping="Wrap" FontSize="18" Opacity="0.7" Margin="0,20,0,0"
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}" Opacity="0.7" Margin="0,20,0,0"
                            Text="Tobi Assistant 0.2.1 — Lightworld Technologies Limited."/>
             </StackPanel>
         </ScrollViewer>

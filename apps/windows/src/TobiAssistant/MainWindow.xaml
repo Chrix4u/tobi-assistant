@@ -31,20 +31,20 @@
                 <!-- Brand (expanded state only) -->
                 <StackPanel x:Name="BrandPanel" DockPanel.Dock="Top" Margin="18,22,18,10">
                     <TextBlock Text="Tobi Assistant" TextWrapping="NoWrap"
-                               FontSize="24" FontWeight="Bold"
+                               FontSize="{DynamicResource Tobi.Font24}" FontWeight="Bold"
                                Foreground="{DynamicResource Tobi.Text}"
                                AutomationProperties.HeadingLevel="Level1"/>
                     <TextBlock Text="Offline document reader"
-                               FontSize="13" Margin="2,2,0,0"
+                               FontSize="{DynamicResource Tobi.Font13}" Margin="2,2,0,0"
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                 </StackPanel>
 
                 <!-- Version / privacy footer (expanded state only) -->
                 <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom" Margin="18,10,18,16">
-                    <TextBlock x:Name="VersionLabel" FontSize="12"
+                    <TextBlock x:Name="VersionLabel" FontSize="{DynamicResource Tobi.Font12}"
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                     <TextBlock Text="All processing happens on this PC."
-                               FontSize="12" TextWrapping="Wrap"
+                               FontSize="{DynamicResource Tobi.Font12}" TextWrapping="Wrap"
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                 </StackPanel>
 
@@ -105,7 +105,7 @@
                 <TextBlock x:Name="StatusBar"
                            Text="Ready."
                            TextWrapping="Wrap"
-                           FontSize="16"
+                           FontSize="{DynamicResource Tobi.Font16}"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource Tobi.Text}"
                            AutomationProperties.LiveSetting="Polite"

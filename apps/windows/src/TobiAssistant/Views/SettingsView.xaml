@@ -6,7 +6,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" Margin="12,16,12,28">
 
-            <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold"
+            <TextBlock Text="Settings" FontSize="{DynamicResource Tobi.Font30}" FontWeight="SemiBold"
                        Foreground="{DynamicResource Tobi.Text}"
                        AutomationProperties.HeadingLevel="Level1"/>
 

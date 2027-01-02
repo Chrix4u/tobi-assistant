@@ -28,8 +28,8 @@ public partial class MainWindow : Window
         ApplyTheme();
         VersionLabel.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
         ShowHome();
+        UiScale.Apply(_services.Settings.Settings.FontScale);              // first: the sidebar width follows the scale
         ApplySidebar(SidebarStates.Parse(_services.Settings.Settings.SidebarState), announce: false);
-        UiScale.Apply(_services.Settings.Settings.FontScale);
 
         // §4: first-run onboarding — shown once, spoken by the status flow.
         if (!_services.Settings.Settings.OnboardingDone)
@@ -152,7 +152,9 @@ public partial class MainWindow : Window
         var expanded = state == SidebarState.Expanded;
         var hidden = state == SidebarState.Hidden;
 
-        SidebarColumn.Width = new GridLength(state switch { SidebarState.Expanded => 240, SidebarState.Compact => 96, _ => 0 });
+        // The navigation widens with the font scale so that full labels are never clipped at 200 %.
+        var scale = UiScale.Current;
+        SidebarColumn.Width = new GridLength(scale * (state switch { SidebarState.Expanded => 240, SidebarState.Compact => 96, _ => 0 }));
         Sidebar.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
         BrandPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         SidebarFooter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -322,7 +324,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Applies the user's font scale immediately (the Settings slider calls this).</summary>
-    public void ApplyFontScale() => UiScale.Apply(_services.Settings.Settings.FontScale);
+    public void ApplyFontScale()
+    {
+        UiScale.Apply(_services.Settings.Settings.FontScale);
+        ApplySidebar(_sidebarState, announce: false);                     // the navigation width follows the scale
+    }
 
     public void ShowReader(long documentId)
     {

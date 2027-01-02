@@ -42,17 +42,17 @@
                             AutomationProperties.Name="View mode">
                     <RadioButton x:Name="ModeReading" Content="_Reading view" IsChecked="True"
                                  Checked="ModeReading_Checked" Margin="0,0,10,0"
-                                 GroupName="ViewMode" FontSize="15"
+                                 GroupName="ViewMode" FontSize="{DynamicResource Tobi.Font15}"
                                  AutomationProperties.HelpText="Structured text with the spoken sentence highlighted"/>
                     <RadioButton x:Name="ModeOriginal" Content="_Original view"
                                  Checked="ModeOriginal_Checked"
-                                 GroupName="ViewMode" FontSize="15"
+                                 GroupName="ViewMode" FontSize="{DynamicResource Tobi.Font15}"
                                  AutomationProperties.HelpText="The original page image, with the reading region highlighted when coordinates are available"/>
                 </StackPanel>
 
                 <!-- fill: truncates visually, keeps the full accessible name -->
                 <TextBlock x:Name="TitleText" VerticalAlignment="Center"
-                           FontSize="20" FontWeight="Bold" Margin="14,0,10,0"
+                           FontSize="{DynamicResource Tobi.Font20}" FontWeight="Bold" Margin="14,0,10,0"
                            Foreground="{DynamicResource Tobi.Text}" TextTrimming="CharacterEllipsis"
                            AutomationProperties.HeadingLevel="Level1"/>
             </DockPanel>
@@ -139,7 +139,7 @@
             <StackPanel>
                 <DockPanel>
                     <TextBlock x:Name="PositionText" Text="" DockPanel.Dock="Left"
-                               FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0"
+                               FontSize="{DynamicResource Tobi.Font15}" VerticalAlignment="Center" Margin="0,0,12,0"
                                TextTrimming="CharacterEllipsis" MaxWidth="620"
                                Foreground="{DynamicResource Tobi.Text}"
                                AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Reading position"/>
@@ -148,7 +148,7 @@
                                 Click="DistractionFree_Click" MinHeight="40" Visibility="Collapsed"
                                 AutomationProperties.HelpText="Show the toolbar, search and playback controls again"/>
                         <Button x:Name="PlayButton" Content="_Read aloud" Style="{StaticResource Tobi.ButtonPrimary}"
-                                Click="PlayPause_Click" MinWidth="150" MinHeight="40" Padding="16,6" FontSize="18"
+                                Click="PlayPause_Click" MinWidth="150" MinHeight="40" Padding="16,6" FontSize="{DynamicResource Tobi.Font18}"
                                 AutomationProperties.HelpText="Starts, pauses and resumes reading"/>
                         <Button x:Name="StopButton" Content="_Stop" Style="{StaticResource Tobi.ToolButton}" Click="Stop_Click" MinHeight="40"
                                 AutomationProperties.HelpText="Stops reading and keeps your position"/>
@@ -163,7 +163,7 @@
                     <DockPanel Margin="0,6,0,4">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                             <CheckBox x:Name="FollowReading" Content="_Follow reading" IsChecked="True"
-                                      FontSize="14" Checked="FollowReading_Changed" Unchecked="FollowReading_Changed"
+                                      FontSize="{DynamicResource Tobi.Font14}" Checked="FollowReading_Changed" Unchecked="FollowReading_Changed"
                                       AutomationProperties.HelpText="Keep the sentence being spoken visible automatically, and turn the Original view to the page being read"/>
                             <Button Content="Return to _position" Style="{StaticResource Tobi.ToolButton}"
                                     Click="ReturnToPosition_Click"
@@ -173,26 +173,26 @@
                     </DockPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Content="«" Style="{StaticResource Tobi.ToolButton}" Click="PreviousPage_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Previous page"/>
                         <Button Content="‹¶" Style="{StaticResource Tobi.ToolButton}" Click="PreviousParagraph_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Previous paragraph"/>
                         <Button Content="‹" Style="{StaticResource Tobi.ToolButton}" Click="PreviousSentence_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Previous sentence"/>
                         <Button Content="›" Style="{StaticResource Tobi.ToolButton}" Click="NextSentence_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Next sentence"/>
                         <Button Content="¶›" Style="{StaticResource Tobi.ToolButton}" Click="NextParagraph_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Next paragraph"/>
                         <Button Content="»" Style="{StaticResource Tobi.ToolButton}" Click="NextPage_Click"
-                                FontSize="22" MinHeight="48"
+                                FontSize="{DynamicResource Tobi.Font22}" MinHeight="48"
                                 AutomationProperties.Name="Next page"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0" HorizontalAlignment="Center">
-                        <TextBlock Text="Reading speed:" VerticalAlignment="Center" FontSize="15" Margin="0,0,10,0"/>
+                        <TextBlock Text="Reading speed:" VerticalAlignment="Center" FontSize="{DynamicResource Tobi.Font15}" Margin="0,0,10,0"/>
                         <Slider x:Name="SpeedSlider" Width="320" Minimum="0.5" Maximum="3.0"
                                 ValueChanged="SpeedSlider_OnValueChanged"
                                 AutomationProperties.Name="Reading speed"/>
