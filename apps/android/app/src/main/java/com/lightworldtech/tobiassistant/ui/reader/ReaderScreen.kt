@@ -997,9 +997,9 @@ private fun DocumentInsightsDialog(doc: TobiDocument, index: SentenceIndex, onCl
                 }
                 if (currentRevision == revision) {
                     report = result
-                    status = context.getString(R.string.reader_insights_status, result.items.size, result.totalPages, result.unreadablePages, result.lowConfidencePages)
-                        + " " + context.getString(if (overview) R.string.reader_insights_sample else R.string.reader_insights_matches)
-                        + if (result.items.isEmpty()) " " + context.getString(R.string.reader_insights_no_matches) else ""
+                    status = context.getString(R.string.reader_insights_status, result.items.size, result.totalPages, result.unreadablePages, result.lowConfidencePages) +
+                        " " + context.getString(if (overview) R.string.reader_insights_sample else R.string.reader_insights_matches) +
+                        (if (result.items.isEmpty()) " " + context.getString(R.string.reader_insights_no_matches) else "")
                 }
             } catch (e: IllegalArgumentException) { if (currentRevision == revision) status = e.message.orEmpty() }
             finally { loading = false }
