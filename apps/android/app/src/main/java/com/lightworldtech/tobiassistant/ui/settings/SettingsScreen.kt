@@ -94,7 +94,14 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
 
     fun applySpeechViaPolicy() {
         val s = app.settings.settings.value
-        val (effective, _) = app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly)
+        val gender = when (s.voiceGender) {
+            com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.MALE ->
+                com.lightworldtech.tobiassistant.speech.VoiceGender.MALE
+            com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.FEMALE ->
+                com.lightworldtech.tobiassistant.speech.VoiceGender.FEMALE
+            else -> com.lightworldtech.tobiassistant.speech.VoiceGender.NOT_REPORTED
+        }
+        val (effective, _) = app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly, gender)
         app.speaker.applySettings(s.speechRate, s.pitch, effective)
     }
 
@@ -239,6 +246,73 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                 // Offline voice policy (TA-001A P1-9): private document mode
                 // refuses network-dependent voices by default and says so.
                 if (voices.isNotEmpty()) {
+                    // P0-05: voice-gender preference. Resolution uses ONLY
+                    // engine-reported metadata; when the engine reports no
+                    // gendered voices the preference is shown as unavailable
+                    // rather than simulated with pitch tricks.
+                    val maleCount = voices.count {
+                        it.gender == com.lightworldtech.tobiassistant.speech.VoiceGender.MALE
+                    }
+                    val femaleCount = voices.count {
+                        it.gender == com.lightworldtech.tobiassistant.speech.VoiceGender.FEMALE
+                    }
+                    Text(
+                        stringResource(R.string.settings_voice_gender),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = stringResource(R.string.voice_gender_system),
+                            selected = settings.voiceGender ==
+                                com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.SYSTEM_DEFAULT,
+                            enabled = true,
+                            onClick = {
+                                app.settings.update {
+                                    it.copy(voiceGender = com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.SYSTEM_DEFAULT)
+                                }
+                                applySpeechViaPolicy()
+                            }
+                        )
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = stringResource(R.string.voice_gender_male).replaceFirstChar { it.uppercase() },
+                            selected = settings.voiceGender ==
+                                com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.MALE,
+                            enabled = maleCount > 0,
+                            onClick = {
+                                app.settings.update {
+                                    it.copy(voiceGender = com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.MALE)
+                                }
+                                applySpeechViaPolicy()
+                            }
+                        )
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = stringResource(R.string.voice_gender_female).replaceFirstChar { it.uppercase() },
+                            selected = settings.voiceGender ==
+                                com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.FEMALE,
+                            enabled = femaleCount > 0,
+                            onClick = {
+                                app.settings.update {
+                                    it.copy(voiceGender = com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.FEMALE)
+                                }
+                                applySpeechViaPolicy()
+                            }
+                        )
+                    }
+                    Text(
+                        if (maleCount == 0 && femaleCount == 0)
+                            stringResource(R.string.voice_gender_not_reported)
+                        else buildString {
+                            append("$maleCount male, $femaleCount female voice(s) report their gender. ")
+                            if (maleCount == 0) append("No male voice is installed, so that option is switched off. ")
+                            if (femaleCount == 0) append("No female voice is installed, so that option is switched off.")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics {
+                            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                        }
+                    )
+
                     val voiceLabel = stringResource(R.string.settings_voice)
                     Text(voiceLabel, style = MaterialTheme.typography.bodyLarge)
 
@@ -408,7 +482,8 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                     )
                 }
 
-                // Diagnostics: engine, language, voice, media volume.
+                // Diagnostics (§2 + P0-04): engine, language, voice, media
+                // volume, audio route, focus state and the last engine error.
                 Text(stringResource(R.string.tts_diag_title), style = MaterialTheme.typography.bodyLarge)
                 val diagText = buildString {
                     appendLine(
@@ -431,8 +506,29 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                             )
                         )
                     )
-                    append(
+                    appendLine(
+                        stringResource(R.string.diag_voice_gender_label) + ": " +
+                            when (diagnostics.voiceGender) {
+                                com.lightworldtech.tobiassistant.speech.VoiceGender.MALE ->
+                                    stringResource(R.string.voice_gender_male)
+                                com.lightworldtech.tobiassistant.speech.VoiceGender.FEMALE ->
+                                    stringResource(R.string.voice_gender_female)
+                                else -> stringResource(R.string.voice_gender_not_reported)
+                            } + if (diagnostics.voiceApplyFailed) " — " +
+                            context.getString(R.string.tts_test_failed) else ""
+                    )
+                    appendLine(
                         stringResource(R.string.tts_diag_volume, diagnostics.mediaVolume, diagnostics.mediaVolumeMax)
+                    )
+                    // P0-04: audio routing + focus + last engine error
+                    appendLine(stringResource(R.string.diag_audio_route) + ": " + diagnostics.audioRoute)
+                    appendLine(
+                        stringResource(R.string.diag_focus) + ": " +
+                            if (diagnostics.focusHeld) "held (${diagnostics.focusRequestResult})" else "not requested"
+                    )
+                    append(
+                        stringResource(R.string.diag_last_error) + ": " +
+                            (diagnostics.lastError ?: stringResource(R.string.diag_none))
                     )
                 }
                 Text(

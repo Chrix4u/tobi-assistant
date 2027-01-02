@@ -28,11 +28,20 @@ import java.io.File
 /** §1: the two synchronized viewing modes. */
 enum class ViewingMode { READING, ORIGINAL }
 
+/**
+ * TA-001B P0-04: explicit playback phases. "Queued" means the engine
+ * ACCEPTED the utterance but audio has not started yet; "Speaking" means the
+ * engine confirmed synthesis started; "Failed" never advances the position.
+ */
+enum class PlaybackPhase { IDLE, QUEUED, SPEAKING, PAUSED, COMPLETED, FAILED }
+
 data class ReaderUiState(
     val document: TobiDocument? = null,
     val sentenceIndex: Int = 0,
     val isPlaying: Boolean = false,     // actively reading aloud
     val isPaused: Boolean = false,      // paused mid-document
+    /** P0-04: explicit phase for UI labels and accessibility announcements. */
+    val playbackPhase: PlaybackPhase = PlaybackPhase.IDLE,
     val searchQuery: String = "",
     val searchHits: List<SearchHit> = emptyList(),
     val statusMessage: String = "",
@@ -85,11 +94,18 @@ class ReaderViewModel(
         app.speaker.onUtteranceFailed = { utteranceId ->
             val failed = com.lightworldtech.tobiassistant.speech.TobiSpeaker.parseSentenceId(utteranceId)
             if (failed != null && failed == _state.value.sentenceIndex) {
+                val timedOut = app.speaker.state.value is
+                    com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechState.Failed &&
+                    (app.speaker.state.value as com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechState.Failed)
+                        .reason == com.lightworldtech.tobiassistant.speech.TobiSpeaker.FailureReason.Timeout
                 app.speaker.stop()
                 _state.value = _state.value.copy(
                     isPlaying = false,
                     isPaused = false,
-                    statusMessage = (app as Context).getString(R.string.tts_failed)
+                    playbackPhase = PlaybackPhase.FAILED,
+                    statusMessage = (app as Context).getString(
+                        if (timedOut) R.string.tts_timeout else R.string.tts_failed
+                    )
                 )
                 persistPosition()
             }
@@ -101,16 +117,45 @@ class ReaderViewModel(
                 advance(fromIndex = spoken)
             }
         }
-        // TA-001A §2: audio focus was lost (a call, another media app) —
-        // stop cleanly and KEEP the position; never a false playing state.
-        app.speaker.onExternalStop = {
+        // TA-001A §2 / TA-001B P0-04: audio focus was lost (a call, another
+        // media app). A TRANSIENT loss pauses and auto-resumes when focus
+        // returns; a permanent loss stops. Either way the position is kept
+        // and there is never a false playing state.
+        app.speaker.onExternalStop = { transientLoss ->
             if (_state.value.isPlaying) {
                 _state.value = _state.value.copy(
                     isPlaying = false,
                     isPaused = true,
+                    playbackPhase = PlaybackPhase.PAUSED,
                     statusMessage = (app as Context).getString(R.string.tts_interrupted)
                 )
                 persistPosition()
+            }
+        }
+        // P0-04: focus regained after a transient interruption — resume
+        // reading automatically from the paused position.
+        app.speaker.onFocusRegained = {
+            val st = _state.value
+            if (!st.isPlaying && st.isPaused) {
+                applySpeechSettings()
+                if (speakAt(st.sentenceIndex)) {
+                    _state.value = _state.value.copy(
+                        isPlaying = true,
+                        isPaused = false,
+                        playbackPhase = PlaybackPhase.QUEUED,
+                        statusMessage = (app as Context).getString(R.string.tts_resumed)
+                    )
+                }
+            }
+        }
+        // P0-04: the engine confirmed audio started — move Queued -> Speaking.
+        viewModelScope.launch {
+            app.speaker.state.collect { speakerState ->
+                if (speakerState is com.lightworldtech.tobiassistant.speech.TobiSpeaker.SpeechState.Speaking &&
+                    _state.value.isPlaying && _state.value.playbackPhase == PlaybackPhase.QUEUED
+                ) {
+                    _state.value = _state.value.copy(playbackPhase = PlaybackPhase.SPEAKING)
+                }
             }
         }
         viewModelScope.launch {
@@ -140,22 +185,45 @@ class ReaderViewModel(
     }
 
     /**
-     * Resolves the effective voice with the offline policy (P1-9) and
-     * announces when the selected voice was replaced or when no offline
-     * voice exists at all. TA-001A §2: missing voice data is announced with
+     * Resolves the effective voice with the offline policy (P1-9) and the
+     * P0-05 gender preference, and announces when the selected voice was
+     * replaced, the preferred gender is unavailable, or no offline voice
+     * exists at all. TA-001A §2: missing voice data is announced with
      * guidance instead of letting reading start silently inaudible.
      */
     private fun applySpeechSettings() {
         val s = app.settings.settings.value
-        val (effectiveVoice, fellBack) = app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly)
+        val gender = when (s.voiceGender) {
+            com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.MALE ->
+                com.lightworldtech.tobiassistant.speech.VoiceGender.MALE
+            com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.FEMALE ->
+                com.lightworldtech.tobiassistant.speech.VoiceGender.FEMALE
+            else -> com.lightworldtech.tobiassistant.speech.VoiceGender.NOT_REPORTED
+        }
+        val (effectiveVoice, fellBack) =
+            app.speaker.resolveVoice(s.voiceName, s.offlineVoicesOnly, gender)
         app.speaker.applySettings(s.speechRate, s.pitch, effectiveVoice)
         if (!announcedVoiceFallback) {
             announcedVoiceFallback = true
+            val genderWanted = s.voiceGender !=
+                com.lightworldtech.tobiassistant.data.repository.VoiceGenderPreference.SYSTEM_DEFAULT
+            val genderAvailable = !genderWanted ||
+                app.speaker.availableVoices().any {
+                    it.gender == gender && (!s.offlineVoicesOnly || it.offline)
+                }
             val message = when {
                 app.speaker.isLanguageMissing() ->
                     (app as Context).getString(R.string.tts_install_voice_data)
                 app.speaker.hasNoOfflineVoice() ->
                     (app as Context).getString(R.string.no_offline_voice)
+                genderWanted && !genderAvailable ->
+                    (app as Context).getString(
+                        R.string.voice_gender_unavailable,
+                        (app as Context).getString(
+                            if (gender == com.lightworldtech.tobiassistant.speech.VoiceGender.MALE)
+                                R.string.voice_gender_male else R.string.voice_gender_female
+                        )
+                    )
                 fellBack ->
                     (app as Context).getString(R.string.offline_voice_substituted)
                 else -> null
@@ -186,7 +254,7 @@ class ReaderViewModel(
         if (st.document == null) return
         if (st.isPlaying) {
             app.speaker.stop()
-            _state.value = st.copy(isPlaying = false, isPaused = true)
+            _state.value = st.copy(isPlaying = false, isPaused = true, playbackPhase = PlaybackPhase.PAUSED)
             return
         }
         // TA-001A §2: only a QUEUED utterance may switch the reader into the
@@ -197,6 +265,7 @@ class ReaderViewModel(
                 _state.value = st.copy(
                     isPlaying = false,
                     isPaused = false,
+                    playbackPhase = PlaybackPhase.FAILED,
                     statusMessage = (app as Context).getString(R.string.tts_init_failed)
                 )
                 return
@@ -205,6 +274,7 @@ class ReaderViewModel(
                 _state.value = st.copy(
                     isPlaying = false,
                     isPaused = false,
+                    playbackPhase = PlaybackPhase.IDLE,
                     statusMessage = (app as Context).getString(R.string.tts_starting)
                 )
                 return
@@ -213,13 +283,15 @@ class ReaderViewModel(
         }
         applySpeechSettings()
         if (speakAt(st.sentenceIndex)) {
-            _state.value = st.copy(isPlaying = true, isPaused = false)
+            _state.value = _state.value.copy(
+                isPlaying = true, isPaused = false, playbackPhase = PlaybackPhase.QUEUED
+            )
         }
     }
 
     fun stop() {
         app.speaker.stop()
-        _state.value = _state.value.copy(isPlaying = false, isPaused = false)
+        _state.value = _state.value.copy(isPlaying = false, isPaused = false, playbackPhase = PlaybackPhase.IDLE)
         persistPosition()
     }
 
@@ -242,12 +314,13 @@ class ReaderViewModel(
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isPaused = false,
+                playbackPhase = PlaybackPhase.FAILED,
                 statusMessage = blockedMessage
             )
             persistPosition()
             false
         } else {
-            _state.value = _state.value.copy(sentenceIndex = index)
+            _state.value = _state.value.copy(sentenceIndex = index, playbackPhase = PlaybackPhase.QUEUED)
             schedulePersist()
             true
         }
@@ -261,6 +334,7 @@ class ReaderViewModel(
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isPaused = false,
+                playbackPhase = PlaybackPhase.COMPLETED,
                 statusMessage = (app as Context).getString(R.string.reader_end_of_document)
             )
             // §5: reaching the end marks the document completed.
@@ -304,13 +378,18 @@ class ReaderViewModel(
         val bounded = index.coerceIn(0, sentences.size - 1)
         app.speaker.stop()
         val wasPlaying = _state.value.isPlaying
-        _state.value = _state.value.copy(sentenceIndex = bounded, isPlaying = false, isPaused = false)
+        _state.value = _state.value.copy(
+            sentenceIndex = bounded, isPlaying = false, isPaused = false,
+            playbackPhase = PlaybackPhase.IDLE
+        )
         persistPosition()
         if (wasPlaying) {
             applySpeechSettings()
             // §2: only a queued utterance re-enters the playing state.
             if (speakAt(bounded)) {
-                _state.value = _state.value.copy(isPlaying = true)
+                _state.value = _state.value.copy(
+                    isPlaying = true, playbackPhase = PlaybackPhase.QUEUED
+                )
             }
         }
     }
@@ -372,8 +451,10 @@ class ReaderViewModel(
      * §1: Reprocess Document — re-run extraction with the current engine,
      * keeping files, bookmarks (relocated) and reading history. The reading
      * position is preserved when it still exists in the new text.
+     * P0-03: [forceOcr] lets the user demand full OCR re-reading of a PDF
+     * whose embedded text layer is unreliable but was not auto-flagged.
      */
-    fun reprocess() {
+    fun reprocess(forceOcr: Boolean = false) {
         if (_state.value.isReprocessing) return
         _state.value = _state.value.copy(isReprocessing = true, statusMessage = (app as Context).getString(R.string.reprocess_running))
         viewModelScope.launch {
@@ -384,7 +465,8 @@ class ReaderViewModel(
                         object : com.lightworldtech.tobiassistant.data.repository.DocumentRepository.ProgressListener {
                             override fun onStatus(message: String) {}
                             override fun onPage(page: Int, total: Int) {}
-                        }
+                        },
+                        forceOcr = forceOcr
                     )
                     Either.Right(summary)
                 } catch (e: Exception) {

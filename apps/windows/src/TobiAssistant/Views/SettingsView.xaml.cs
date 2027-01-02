@@ -60,6 +60,19 @@ public partial class SettingsView : UserControl
             ? 0
             : Math.Max(0, voices.IndexOf(settings.VoiceName!) + 1);
 
+        // P0-05: gender preference radio + HONEST availability counts.
+        GenderSystem.IsChecked = settings.VoiceGender == VoiceGenderPreference.SystemDefault;
+        GenderMale.IsChecked = settings.VoiceGender == VoiceGenderPreference.Male;
+        GenderFemale.IsChecked = settings.VoiceGender == VoiceGenderPreference.Female;
+        var (male, female) = _services.Speaker.GenderCounts();
+        GenderAvailability.Text = male == 0 && female == 0
+            ? "No male or female voices are installed on this PC. Install a Windows language voice pack and the options above become usable."
+            : $"{male} male and {female} female voice(s) report their gender on this PC. " +
+              (male == 0 ? "No male voice is installed, so the Male preference is inactive. "
+               : female == 0 ? "No female voice is installed, so the Female preference is inactive. "
+               : "") +
+              "Unavailable preferences are shown, never simulated.";
+
         SpeakStatusCheck.IsChecked = settings.SpeakStatusMessages;
         _loading = false;
     }
@@ -119,6 +132,28 @@ public partial class SettingsView : UserControl
         if (_loading) return;
         var selected = VoiceCombo.SelectedIndex == 0 ? null : (string?)VoiceCombo.SelectedItem;
         _services.Settings.Save(s => s.VoiceName = selected);
+        _services.Speaker.ApplySettings(_services.Settings.Settings);
+    }
+
+    // P0-05: gender preference — explicit voice selection above overrides it.
+    private void GenderSystem_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.VoiceGender = VoiceGenderPreference.SystemDefault);
+        _services.Speaker.ApplySettings(_services.Settings.Settings);
+    }
+
+    private void GenderMale_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.VoiceGender = VoiceGenderPreference.Male);
+        _services.Speaker.ApplySettings(_services.Settings.Settings);
+    }
+
+    private void GenderFemale_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.VoiceGender = VoiceGenderPreference.Female);
         _services.Speaker.ApplySettings(_services.Settings.Settings);
     }
 

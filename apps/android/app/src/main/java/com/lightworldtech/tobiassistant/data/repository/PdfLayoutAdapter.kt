@@ -1,6 +1,7 @@
 package com.lightworldtech.tobiassistant.data.repository
 
 import com.lightworldtech.tobiassistant.domain.BlockKind
+import com.lightworldtech.tobiassistant.domain.LayoutLine
 import com.lightworldtech.tobiassistant.domain.LineKind
 import com.lightworldtech.tobiassistant.domain.OcrLine
 import com.lightworldtech.tobiassistant.domain.PageBlock
@@ -140,6 +141,111 @@ object PageLayoutJson {
         }
         root.put("lines", array)
         root.put("blocks", JSONArray())
+        return root.toString()
+    }
+
+    /**
+     * P0-03: encodes a HYBRID page whose reading content is the native text
+     * PLUS OCR text recognized from embedded images (C# twin: EncodeHybrid).
+     * The native layout's lines and blocks are kept; the image-only OCR
+     * lines are appended (scaled from bitmap pixels to PDF points) and
+     * grouped into paragraph blocks — so the reader's reading blocks contain
+     * ALL recognized content. Without this, the reader preferred the
+     * native-only blocks and the merged OCR content was stored but never
+     * shown.
+     */
+    fun encodeHybrid(
+        layout: TextLayoutEngine.PageLayout,
+        imageOnlyLines: List<OcrLine>,
+        bitmapWidth: Int,
+        bitmapHeight: Int,
+        pageWidth: Double,
+        pageHeight: Double
+    ): String {
+        val sx = if (bitmapWidth > 0) pageWidth / bitmapWidth else 1.0
+        val sy = if (bitmapHeight > 0) pageHeight / bitmapHeight else 1.0
+        val root = JSONObject()
+        root.put("v", 2)
+        root.put("pw", pageWidth)
+        root.put("ph", pageHeight)
+
+        val linesArray = JSONArray()
+        layout.lines.forEach { line ->
+            linesArray.put(
+                JSONObject()
+                    .put("t", line.text)
+                    .put("x", line.x)
+                    .put("y", line.top)
+                    .put("w", line.width)
+                    .put("h", line.height)
+                    .put("s", line.fontSize)
+                    .put("k", line.kind.ordinal)
+            )
+        }
+        val extra = mutableListOf<LayoutLine>()
+        imageOnlyLines.filter { it.text.isNotBlank() }.forEach { o ->
+            val line = LayoutLine(
+                text = o.text.trim(),
+                x = o.box.left * sx,
+                top = o.box.top * sy,
+                width = o.box.width() * sx,
+                height = o.box.height() * sy,
+                fontSize = o.box.height().toDouble() * sy * 0.8,
+                kind = LineKind.BODY
+            )
+            extra.add(line)
+            linesArray.put(
+                JSONObject()
+                    .put("t", line.text)
+                    .put("x", line.x)
+                    .put("y", line.top)
+                    .put("w", line.width)
+                    .put("h", line.height)
+                    .put("s", line.fontSize)
+                    .put("k", line.kind.ordinal)
+            )
+        }
+        root.put("lines", linesArray)
+
+        val blocksArray = JSONArray()
+        layout.blocks.forEach { block ->
+            blocksArray.put(
+                JSONObject()
+                    .put("k", block.kind.ordinal)
+                    .put("t", block.text)
+                    .put("fl", block.firstLineIndex)
+            )
+        }
+        if (extra.isNotEmpty()) {
+            // group vertically adjacent image-only lines into paragraph blocks
+            val sorted = extra.sortedBy { it.top }
+            val heights = sorted.map { it.height }.sorted()
+            val medianHeight = heights[heights.size / 2]
+            var group = mutableListOf<LayoutLine>()
+            var groupStart = 0
+            fun flushGroup() {
+                if (group.isEmpty()) return
+                val text = group.joinToString(" ") { it.text.trim() }
+                if (text.isNotBlank()) {
+                    blocksArray.put(
+                        JSONObject()
+                            .put("k", BlockKind.PARAGRAPH.ordinal)
+                            .put("t", text)
+                            .put("fl", layout.lines.size + groupStart)
+                    )
+                }
+                group = mutableListOf()
+            }
+            for (i in sorted.indices) {
+                if (group.isNotEmpty() && sorted[i].top - group.last().top > medianHeight * 1.7) {
+                    flushGroup()
+                    groupStart = i
+                }
+                group.add(sorted[i])
+            }
+            flushGroup()
+        }
+        root.put("blocks", blocksArray)
         return root.toString()
     }
 

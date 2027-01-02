@@ -98,6 +98,24 @@ class DocumentRepository(
         fun onPage(page: Int, total: Int)
     }
 
+    /**
+     * P0-03: cooperative cancellation. The UI calls [requestCancelImport]
+     * while an import/reprocess is showing progress; the page loop throws at
+     * the next page boundary, [cleanupFailedImport] removes the partial
+     * document, and the user sees an "import canceled" message.
+     */
+    @Volatile private var importCancelled = false
+
+    fun requestCancelImport() {
+        importCancelled = true
+    }
+
+    private fun checkCancelled() {
+        if (importCancelled) {
+            throw ImportException(context.getString(R.string.import_cancelled))
+        }
+    }
+
     // ------------------------------------------------------------------ import
 
     suspend fun importImages(uris: List<Uri>, progress: ProgressListener): ImportResult {
@@ -253,13 +271,9 @@ class DocumentRepository(
 
         val title = guessTitle(uri)?.removeSuffix(".pdf") ?: timestampTitle("Document")
         return try {
-            importPdfFile(cached, title, guessTitle(uri), progress).also { result ->
-                // Keep a copy of the original inside the document directory
-                // so re-exports, sharing and REPROCESSING never need the SAF
-                // source again.
-                cached.copyTo(File(documentDir(result.documentId), "original.pdf"), overwrite = true)
-                cached.delete()
-            }
+            val result = importPdfFile(cached, title, guessTitle(uri), progress)
+            cached.delete()
+            result
         } catch (e: Exception) {
             cached.delete()
             throw e
@@ -288,27 +302,43 @@ class DocumentRepository(
             if (pageCount <= 0) throw ImportException(context.getString(R.string.import_empty_file))
             val docId = createDocumentShell(title, "pdf", pageCount, originalFileName)
             val dir = documentDir(docId)
+            // P0-03: copy the UNTOUCHED original into persistent storage
+            // BEFORE processing, so reprocessing, Original view and exports
+            // never depend on the SAF source — and a mid-import failure can
+            // never leave a readable document whose original is missing.
+            try {
+                pdf.copyTo(File(dir, "original.pdf"), overwrite = true)
+            } catch (e: Exception) {
+                cleanupFailedImport(docId)
+                throw ImportException(context.getString(R.string.import_storage_error))
+            }
             val summary = processPdfPages(document, pdf, pageCount, docId, dir, progress)
             return ImportResult(docId, summary)
         }
     }
 
-    /** Shared by first import and reprocess: classifies and stores every page. */
+    /** Shared by first import and reprocess: classifies and stores every page.
+     * P0-03: [forceOcr] (user-selectable from the reader) re-reads every PDF
+     * page with OCR regardless of the embedded layer, while still preserving
+     * the raw embedded text for transparency. */
     private suspend fun processPdfPages(
         document: com.tom_roush.pdfbox.pdmodel.PDDocument,
         pdf: File,
         pageCount: Int,
         docId: Long,
         dir: File,
-        progress: ProgressListener
+        progress: ProgressListener,
+        forceOcr: Boolean = false
     ): ImportSummary {
         val summary = ImportSummary().apply { totalPages = pageCount }
         val stripper = LayoutPdfTextStripper()
         val renderer = openRenderer(pdf)
         val entities = mutableListOf<PageEntity>()
+        importCancelled = false
         try {
             for (i in 0 until pageCount) {
                 progress.onPage(i + 1, pageCount)
+                checkCancelled() // P0-03: cooperative cancel between pages
 
                 // TA-001A §1: layout-aware extraction replaces the plain stripper.
                 val layout = try {
@@ -321,7 +351,8 @@ class DocumentRepository(
                 val reliability = TextLayerReliability.evaluate(nativeRaw)
                 val hasContentImage = pageHasContentImages(document, i)
 
-                when (ImportPolicy.classify(nativeReading.trim().length, hasContentImage, reliability.reliable)) {
+                when (if (forceOcr) PageKind.SCANNED_IMAGE
+                else ImportPolicy.classify(nativeReading.trim().length, hasContentImage, reliability.reliable)) {
                     PageKind.NATIVE_TEXT -> {
                         entities.add(
                             pageEntity(
@@ -355,13 +386,19 @@ class DocumentRepository(
                             if (enhanced !== rendered) enhanced.recycle()
                             continue
                         }
-                        // Native text first, then unique image text (P0-1).
-                        val imageText = NativeOcrMerger.extractImageText(nativeReading, result.allLines.map { it.text })
-                        val merged = NativeOcrMerger.merge(nativeReading, imageText)
+                        // P0-03: keep the image-only OCR lines WITH their
+                        // boxes, merge their text, and encode BOTH the native
+                        // blocks and image-only blocks into the layout — the
+                        // reader previously preferred the native-only blocks,
+                        // so merged OCR content was stored but invisible in
+                        // Reading view.
+                        val imageLines = NativeOcrMerger.extractImageLines(nativeReading, result.allLines)
+                        val merged = NativeOcrMerger.merge(nativeReading, imageLines.map { it.text })
+                        val (pw, ph) = pageSize(document, i)
                         entities.add(
                             pageEntity(
                                 docId, i, merged, null, 0, 0,
-                                PageLayoutJson.encode(layout, pageSize(document, i).first, pageSize(document, i).second),
+                                PageLayoutJson.encodeHybrid(layout, imageLines, result.width, result.height, pw, ph),
                                 fromOcr = false, lowConfidence = result.lowConfidence,
                                 rawText = nativeRaw
                             )
@@ -431,7 +468,10 @@ class DocumentRepository(
                                 if (saved) imagePath else null,
                                 result.width, result.height,
                                 PageLayoutJson.encodeOcrLines(result.allLines, result.width, result.height, pw, ph),
-                                fromOcr = true, lowConfidence = result.lowConfidence
+                                fromOcr = true, lowConfidence = result.lowConfidence,
+                                // P0-03: keep the embedded layer (if any) for
+                                // transparency when OCR was forced or routed
+                                rawText = nativeRaw.ifEmpty { null }
                             )
                         )
                         if (enhanced !== rendered) enhanced.recycle()
@@ -497,7 +537,11 @@ class DocumentRepository(
      * flag are preserved; bookmarks are relocated by their anchor text and
      * the ones that could only be page-relocated are reported.
      */
-    suspend fun reprocessDocument(documentId: Long, progress: ProgressListener): ImportSummary {
+    suspend fun reprocessDocument(
+        documentId: Long,
+        progress: ProgressListener,
+        forceOcr: Boolean = false
+    ): ImportSummary {
         val entity = db.documentDao().getById(documentId)
             ?: throw ImportException(context.getString(R.string.error_generic))
         val original = originalFile(documentId)
@@ -534,7 +578,7 @@ class DocumentRepository(
                 }
                 doc.use { document ->
                     if (document.isEncrypted) throw ImportException(context.getString(R.string.import_pdf_password))
-                    processPdfPages(document, original, document.numberOfPages, documentId, dir, progress)
+                    processPdfPages(document, original, document.numberOfPages, documentId, dir, progress, forceOcr)
                 }
             }
             else -> reprocessImages(documentId, dir, progress)
@@ -566,8 +610,10 @@ class DocumentRepository(
         val pageCount = db.documentDao().getById(documentId)?.pageCount ?: 0
         val summary = ImportSummary().apply { totalPages = pageCount }
         val entities = mutableListOf<PageEntity>()
+        importCancelled = false
         for (i in 0 until pageCount) {
             progress.onPage(i + 1, pageCount)
+            checkCancelled() // P0-03: cooperative cancel between pages
             val source = File(dir, "original-$i").takeIf { it.exists() }
                 ?: File(dir, "page-$i.jpg").takeIf { it.exists() }
             val bitmap = source?.let { BitmapTools.decodeScaled(it, BitmapTools.scanForExifRotation(it)) }

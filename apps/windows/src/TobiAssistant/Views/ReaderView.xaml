@@ -12,7 +12,13 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ============ Compact document toolbar (§4) ============ -->
+        <!-- ============ Compact document toolbar (§4, TA-001B P1-01) ============
+             Dock order matters: Back docks left, the view-mode switch and the
+             secondary-action group dock RIGHT, and the title is the LAST
+             (fill) child — so the title always truncates with an ellipsis
+             and can never push the Reading/Original controls off screen.
+             Secondary actions (reprocess, bookmarks, export, share) live in
+             the accessible More menu. -->
         <Border Grid.Row="0" Background="{DynamicResource Tobi.Surface}"
                 BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="0,0,0,1"
                 Padding="10,6">
@@ -20,23 +26,17 @@
                 <Button DockPanel.Dock="Left" Content="_Back" Style="{StaticResource Tobi.ToolButton}"
                         Click="Back_Click" MinWidth="88"
                         AutomationProperties.HelpText="Close the reader and return to My Documents"/>
-                <TextBlock x:Name="TitleText" DockPanel.Dock="Left" VerticalAlignment="Center"
-                           FontSize="20" FontWeight="Bold" Margin="14,0,10,0"
-                           Foreground="{DynamicResource Tobi.Text}" TextTrimming="CharacterEllipsis"
-                           AutomationProperties.HeadingLevel="Level1"/>
 
+                <!-- secondary actions: search toggle + overflow menu -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="Mo_re" Style="{StaticResource Tobi.ToolButton}" Click="More_Click"
-                            AutomationProperties.HelpText="Export, share and reprocess actions"/>
-                    <Button Content="_Reprocess" Style="{StaticResource Tobi.ToolButton}" Click="Reprocess_Click"
-                            AutomationProperties.HelpText="Re-run extraction with the current engine. Bookmarks are kept."/>
-                    <Button Content="Book_mark list" Style="{StaticResource Tobi.ToolButton}" Click="ToggleBookmarks_Click"/>
-                    <Button Content="Add _bookmark" Style="{StaticResource Tobi.ToolButton}" Click="AddBookmark_Click"/>
                     <Button Content="_Search" Style="{StaticResource Tobi.ToolButton}" Click="SearchToggle_Click"
                             AutomationProperties.HelpText="Show or hide the search box"/>
+                    <Button Content="Mo_re" Style="{StaticResource Tobi.ToolButton}" Click="More_Click"
+                            AutomationProperties.HelpText="Bookmarks, reprocess, export and share actions"/>
                 </StackPanel>
 
-                <!-- View mode switch (§1): synchronized Reading / Original -->
+                <!-- View mode switch (§1): synchronized Reading / Original —
+                     always visible (P1-01), never pushed off by long titles -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,12,0"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="View mode">
@@ -49,7 +49,12 @@
                                  GroupName="ViewMode" FontSize="15"
                                  AutomationProperties.HelpText="The original page image, with the reading region highlighted when coordinates are available"/>
                 </StackPanel>
-                <Border/>
+
+                <!-- fill: truncates visually, keeps the full accessible name -->
+                <TextBlock x:Name="TitleText" VerticalAlignment="Center"
+                           FontSize="20" FontWeight="Bold" Margin="14,0,10,0"
+                           Foreground="{DynamicResource Tobi.Text}" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.HeadingLevel="Level1"/>
             </DockPanel>
         </Border>
 

@@ -164,12 +164,236 @@ class TextLayoutEngineTest {
     }
 
     @Test
-    fun hyphenated_breaks_rejoin_in_reading_text() {
+    fun hyphenated_breaks_join_without_space_and_never_rewrite() {
+        // P0-01 conservative hyphenation: the hyphen is preserved exactly —
+        // no character is added or removed.
         val lines = listOf(
             LayoutLine("the court inter-", 60.0, 700.0, 100.0, 13.0, 11.0, LineKind.BODY),
             LayoutLine("pretation is clear", 60.0, 686.0, 100.0, 13.0, 11.0, LineKind.BODY)
         )
-        assertEquals("the court interpretation is clear", TextLayoutEngine.joinParagraphLines(lines))
+        assertEquals("the court inter-pretation is clear", TextLayoutEngine.joinParagraphLines(lines))
+    }
+
+    @Test
+    fun hyphenated_identifier_rejoins_with_no_injected_space() {
+        val lines = listOf(
+            LayoutLine("GH-", 60.0, 700.0, 40.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("SC citation", 60.0, 686.0, 80.0, 13.0, 11.0, LineKind.BODY)
+        )
+        assertEquals("GH-SC citation", TextLayoutEngine.joinParagraphLines(lines))
+    }
+
+    @Test
+    fun hyphen_after_space_is_a_dash_and_joins_with_space() {
+        val lines = listOf(
+            LayoutLine("the plaintiff claims -", 60.0, 700.0, 140.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("and the court agrees", 60.0, 686.0, 120.0, 13.0, 11.0, LineKind.BODY)
+        )
+        assertEquals("the plaintiff claims - and the court agrees", TextLayoutEngine.joinParagraphLines(lines))
+    }
+
+    // ------------------------------------------------------------ markers (P0-01)
+
+    @Test
+    fun marker_grammar_recognizes_legal_numbering() {
+        val positives = listOf(
+            "1. This agreement", "12. Multi-digit clauses", "9999. Upper limit",
+            "1) Bracketed numbering", "2.1 Multi-level clause", "1.2.3 Three levels",
+            "10(a) Nested legal numbering", "5(1)(ii) Multiple groups",
+            "a. Alphabetic clause", "bb. Double letter", "i. Roman item", "iv. Roman four",
+            "iii. Roman three", "xiv. Subtractive roman",
+            "(a) parenthesized", "(12) parenthesized digits", "(iii) parenthesized roman",
+            "- dash bullet", "\u2022 glyph bullet"
+        )
+        val negatives = listOf(
+            "s. 5 (1) citation abbreviation", "no. 4 citation",
+            "12.5 per cent starts lowercase", "5(1) of the Act starts lowercase",
+            "mix. not a roman numeral", "ivx. invalid roman sequence",
+            "2024 was the year", "The 1. clause mid-sentence", "inter-"
+        )
+        for (line in positives) {
+            assertTrue("should be a marker: $line", TextLayoutEngine.parseMarker(line) != null)
+        }
+        for (line in negatives) {
+            assertFalse("should NOT be a marker: $line", TextLayoutEngine.parseMarker(line) != null)
+        }
+    }
+
+    @Test
+    fun numbered_clauses_split_before_paragraph_grouping() {
+        val lines = listOf(
+            LayoutLine("1. This agreement is made on 12 March 2024.", 60.0, 100.0, 240.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("2. The obligations are set out below.", 60.0, 113.0, 220.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("3. Executed at Accra on 3 April 2024.", 60.0, 126.0, 200.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(3, blocks.size)
+        blocks.forEach { assertEquals(BlockKind.LIST_ITEM, it.kind) }
+        assertEquals("1. This agreement is made on 12 March 2024.", blocks[0].text)
+    }
+
+    @Test
+    fun hanging_indent_continuations_stay_inside_their_clause() {
+        val lines = listOf(
+            LayoutLine("5. The plaintiff shall within 14 days deliver to the", 60.0, 100.0, 260.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("defendant a copy of every pleading filed in this", 95.0, 113.0, 250.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("suit, namely the writ and the statement of claim.", 95.0, 126.0, 250.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("6. The defendant may apply for directions.", 60.0, 139.0, 230.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(2, blocks.size)
+        assertTrue(blocks[0].text.contains("suit, namely the writ"))
+        assertTrue(blocks[1].text.startsWith("6. The defendant"))
+    }
+
+    @Test
+    fun wide_hanging_continuation_is_not_mistaken_for_centered() {
+        // a full-measure continuation at the hanging position has near-equal
+        // margins (100 vs 86) and satisfies the centering test — but a line
+        // at the clause's content column is a CONTINUATION by definition.
+        val lines = listOf(
+            LayoutLine("5. The plaintiff shall within 14 days deliver to the", 60.0, 100.0, 260.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("defendant a copy of every pleading together with all witness statements filed.", 100.0, 113.0, 409.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("6. The defendant may apply for directions.", 60.0, 139.0, 230.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(2, blocks.size)
+        assertEquals(BlockKind.LIST_ITEM, blocks[0].kind)
+        assertTrue(blocks[0].text.contains("witness statements"))
+        assertTrue(blocks[1].text.startsWith("6. The defendant"))
+    }
+
+    @Test
+    fun next_clause_splits_even_when_previous_clause_wrapped() {
+        val lines = listOf(
+            LayoutLine("1. First numbered clause of the document", 60.0, 120.0, 240.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("with its wrapped second line", 60.0, 133.0, 170.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("2. Second numbered clause follows here", 60.0, 146.0, 230.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(2, blocks.size)
+        assertTrue(blocks[0].text.startsWith("1. First"))
+        assertTrue(blocks[0].text.contains("wrapped second line"))
+        assertTrue(blocks[1].text.startsWith("2. Second"))
+    }
+
+    @Test
+    fun wrapped_citation_is_not_a_new_clause() {
+        val lines = listOf(
+            LayoutLine("Disputes are governed by section", 60.0, 100.0, 180.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("5(1) of the Act, which provides a right of reply.", 60.0, 113.0, 260.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(1, blocks.size)
+        assertEquals(BlockKind.PARAGRAPH, blocks[0].kind)
+        assertTrue(blocks[0].text.contains("5(1) of the Act"))
+    }
+
+    @Test
+    fun centered_headings_form_their_own_blocks() {
+        val lines = listOf(
+            LayoutLine("IN THE HIGH COURT OF GHANA", 190.0, 100.0, 215.0, 16.0, 14.0, LineKind.BODY),
+            LayoutLine("HOLDEN AT ACCRA", 230.0, 120.0, 135.0, 15.0, 14.0, LineKind.BODY),
+            LayoutLine("The body of the writ follows the court heading and", 60.0, 160.0, 280.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("continues on the next line.", 60.0, 173.0, 150.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 14.0, 595.0, 842.0)
+        assertEquals(2, blocks.size)
+        assertEquals(BlockKind.HEADING, blocks[0].kind)
+        assertTrue(blocks[0].text.contains("IN THE HIGH COURT"))
+        assertTrue(blocks[0].text.contains("HOLDEN AT ACCRA"))
+        assertEquals(BlockKind.PARAGRAPH, blocks[1].kind)
+        assertTrue(blocks[1].text.contains("continues on the next line"))
+    }
+
+    @Test
+    fun party_identification_rows_are_separate_blocks() {
+        val lines = listOf(
+            LayoutLine("BETWEEN", 270.0, 100.0, 55.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("KOFI MENSAH                    PLAINTIFF", 60.0, 120.0, 330.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("AND", 280.0, 135.0, 35.0, 13.0, 11.0, LineKind.BODY),
+            LayoutLine("AMA BOAKYE                     DEFENDANT", 60.0, 150.0, 320.0, 13.0, 11.0, LineKind.BODY)
+        )
+        val blocks = TextLayoutEngine.buildBlocks(lines, 11.0, 13.0, 595.0, 842.0)
+        assertEquals(4, blocks.size) // every row its own block — never merged
+        assertTrue(blocks[1].text.contains("PLAINTIFF"))
+        assertTrue(blocks[3].text.contains("DEFENDANT"))
+    }
+
+    /**
+     * P0-06: the owner's screenshot structure (Ghanaian writ) as synthetic
+     * atoms — centered court headings, party rows, hanging-indent clauses
+     * with (a)/(i) sub-clauses and multi-digit clause numbers. Mirrors the
+     * C# legal_court.pdf fixture test.
+     */
+    @Test
+    fun court_structure_reconstructs_exactly() {
+        fun centered(text: String, y: Double, size: Double = 11.0): List<TextAtom> {
+            val width = text.length * size * 0.62
+            return drawText(text, (595.0 - width) / 2.0, y, size)
+        }
+        val atoms = mutableListOf<TextAtom>()
+        // centered court heading (tight spacing -> ONE heading block)
+        atoms += centered("IN THE HIGH COURT OF GHANA", 60.0, 14.0)
+        atoms += centered("HOLDEN AT ACCRA", 80.0, 12.0)
+        // large gap -> BETWEEN starts its own block
+        atoms += centered("BETWEEN", 140.0)
+        atoms += drawText("KOFI MENSAH", 60.0, 160.0) + drawText("PLAINTIFF", 380.0, 160.0)
+        atoms += centered("AND", 180.0)
+        atoms += drawText("AMA BOAKYE", 60.0, 200.0) + drawText("DEFENDANT", 380.0, 200.0)
+        // clause 1 with hanging-indent continuation
+        atoms += drawText("1. The plaintiff claims against the defendant for recovery of the", 60.0, 230.0)
+        atoms += drawText("sum of GH\u00A212,500.00 being the balance of the purchase price.", 100.0, 246.0)
+        // clause 2 + (a) with its own continuation + (b) + (c)
+        atoms += drawText("2. The plaintiff relies on the following particulars:", 60.0, 278.0)
+        atoms += drawText("(a) the purchase price of the property known as Test Plot 7;", 100.0, 302.0)
+        atoms += drawText("which the defendant has failed to complete;", 135.0, 318.0)
+        atoms += drawText("(b) general damages for breach of contract;", 100.0, 342.0)
+        atoms += drawText("(c) interest at 12.5 per cent per annum from 12 March 2024.", 100.0, 366.0)
+        // clause 3 + roman sub-clauses + multi-digit clauses
+        atoms += drawText("3. Part payments already received were as follows:", 60.0, 398.0)
+        atoms += drawText("(i) GH\u00A250.00 paid on 3 April 2024;", 100.0, 422.0)
+        atoms += drawText("(ii) GH\u00A2500.00 paid on 27 June 2024.", 100.0, 446.0)
+        atoms += drawText("10. The defendant shall file an appearance within 8 days.", 60.0, 478.0)
+        atoms += drawText("11. The defendant may admit or deny the claim in writing.", 60.0, 502.0)
+        atoms += drawText("12. DATED this 12th day of January 2027.", 60.0, 526.0)
+
+        val layout = TextLayoutEngine.analyze(atoms, pageWidth = 595.0, pageHeight = 842.0)
+        val blocks = layout.blocks
+        val text = layout.readingText
+
+        // centered court heading is the first heading block (BETWEEN excluded)
+        assertEquals(BlockKind.HEADING, blocks[0].kind)
+        assertTrue(blocks[0].text.contains("IN THE HIGH COURT OF GHANA"))
+        assertTrue(blocks[0].text.contains("HOLDEN AT ACCRA"))
+        assertFalse("BETWEEN must not merge into the court header", blocks[0].text.contains("BETWEEN"))
+
+        // party rows: separate blocks with labels intact
+        val partyRows = blocks.filter { it.text.contains("PLAINTIFF") || it.text.contains("DEFENDANT") }
+        assertEquals(2, partyRows.size)
+        assertTrue(partyRows[0].text.contains("KOFI MENSAH"))
+        assertTrue(partyRows[1].text.contains("AMA BOAKYE"))
+
+        // names, dates and figures survive EXACTLY
+        assertTrue(text.contains("GH\u00A212,500.00"))
+        assertTrue(text.contains("12 March 2024"))
+        assertTrue(text.contains("GH\u00A250.00 paid on 3 April 2024"))
+        assertTrue(text.contains("12th day of January 2027"))
+
+        // every clause its own list item; continuations INSIDE their clause
+        assertTrue("clause 1 not reconstructed as one list item: $blocks",
+            blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("1. The plaintiff claims") &&
+                it.text.endsWith("purchase price.") })
+        assertTrue(blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("(a) the purchase price") &&
+            it.text.endsWith("failed to complete;") })
+        assertTrue(blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("(i) GH\u00A250.00") })
+        assertTrue(blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("(ii) GH\u00A2500.00") })
+        assertTrue(blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("10. The defendant shall file") })
+        assertTrue(blocks.any { it.kind == BlockKind.LIST_ITEM && it.text.startsWith("12. DATED this 12th day") })
+
+        // reading order: parties before clause 1, sub-clauses before clause 10
+        assertTrue(text.indexOf("PLAINTIFF") < text.indexOf("1. The plaintiff claims"))
+        assertTrue(text.indexOf("(ii) GH\u00A2500.00") < text.indexOf("10. The defendant"))
     }
 
     // ------------------------------------------------------------ helpers

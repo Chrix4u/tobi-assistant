@@ -1,7 +1,5 @@
 package com.lightworldtech.tobiassistant.domain
 
-import android.graphics.Rect
-
 /**
  * Versioned OCR provider contract (core/contracts: IOcrEngine v1).
  * Implementations must run fully on-device and must never invent text:
@@ -17,10 +15,26 @@ interface OcrEngine {
     suspend fun recognize(bitmap: android.graphics.Bitmap, rotationHint: Int = 0): OcrPageResult
 }
 
+/**
+ * Pure pixel box (TA-001B P0-03): deliberately NOT android.graphics.Rect so
+ * the domain model — and every consumer of it, including the layout codec —
+ * is fully testable on the JVM, where the mockable android.jar cannot store
+ * Rect field values.
+ */
+data class OcrBox(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    fun width(): Int = right - left
+    fun height(): Int = bottom - top
+}
+
 /** A single recognized text line with its position in page pixels. */
 data class OcrLine(
     val text: String,
-    val box: Rect,
+    val box: OcrBox,
     val confidence: Float? = null
 )
 

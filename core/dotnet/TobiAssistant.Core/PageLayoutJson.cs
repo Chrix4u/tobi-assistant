@@ -76,6 +76,75 @@ public static class PageLayoutJson
         return JsonSerializer.Serialize(payload);
     }
 
+    /// <summary>
+    /// P0-03: encodes a HYBRID page whose reading content is the native text
+    /// PLUS OCR text recognized from embedded images. The native layout's
+    /// lines and blocks are kept; the image-only OCR lines are appended
+    /// (scaled from bitmap pixels to PDF points) and grouped into paragraph
+    /// blocks — so the reader's reading blocks contain ALL recognized
+    /// content. Without this, the reader preferred the native-only blocks
+    /// and the merged OCR content was stored but never shown.
+    /// </summary>
+    public static string EncodeHybrid(
+        PageLayout nativeLayout,
+        IReadOnlyList<OcrLine> imageOnlyLines,
+        int bitmapWidth, int bitmapHeight,
+        double pageWidth, double pageHeight)
+    {
+        var sx = bitmapWidth > 0 ? pageWidth / bitmapWidth : 1.0;
+        var sy = bitmapHeight > 0 ? pageHeight / bitmapHeight : 1.0;
+
+        var lines = new List<object>();
+        foreach (var l in nativeLayout.Lines)
+            lines.Add(new { t = l.Text, x = l.X, y = l.Top, w = l.Width, h = l.Height, s = l.FontSize, k = (int)l.Kind });
+
+        var extra = new List<LayoutLine>();
+        foreach (var o in imageOnlyLines)
+        {
+            if (string.IsNullOrWhiteSpace(o.Text)) continue;
+            var line = new LayoutLine(
+                o.Text.Trim(), o.X * sx, o.Y * sy, o.Width * sx, o.Height * sy,
+                o.Height * sy * 0.8, LineKind.Body);
+            extra.Add(line);
+            lines.Add(new { t = line.Text, x = line.X, y = line.Top, w = line.Width, h = line.Height, s = line.FontSize, k = (int)line.Kind });
+        }
+
+        var blocks = new List<object>();
+        foreach (var b in nativeLayout.Blocks)
+            blocks.Add(new { k = (int)b.Kind, t = b.Text, fl = b.FirstLineIndex });
+
+        if (extra.Count > 0)
+        {
+            // group vertically adjacent image-only lines into paragraph blocks
+            extra.Sort((a, b) => a.Top.CompareTo(b.Top));
+            var heights = extra.Select(l => l.Height).OrderBy(h => h).ToList();
+            var medianHeight = heights[heights.Count / 2];
+            var group = new List<LayoutLine>();
+            var groupStart = 0;
+            void FlushGroup()
+            {
+                if (group.Count == 0) return;
+                var text = string.Join(' ', group.Select(l => l.Text.Trim()));
+                if (!string.IsNullOrWhiteSpace(text))
+                    blocks.Add(new { k = (int)BlockKind.Paragraph, t = text, fl = nativeLayout.Lines.Count + groupStart });
+                group = new List<LayoutLine>();
+            }
+            for (var i = 0; i < extra.Count; i++)
+            {
+                if (group.Count > 0 && extra[i].Top - group[^1].Top > medianHeight * 1.7)
+                {
+                    FlushGroup();
+                    groupStart = i;
+                }
+                group.Add(extra[i]);
+            }
+            FlushGroup();
+        }
+
+        var payload = new { v = 2, pw = pageWidth, ph = pageHeight, lines, blocks };
+        return JsonSerializer.Serialize(payload);
+    }
+
     public static Parsed? Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;

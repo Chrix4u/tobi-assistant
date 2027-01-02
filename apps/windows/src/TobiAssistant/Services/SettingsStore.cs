@@ -6,13 +6,22 @@ namespace TobiAssistant.Windows.Services;
 
 public enum ThemeMode { System, Light, Dark, HighContrast }
 
+/// <summary>
+/// TA-001B P0-05: voice-gender preference. Windows reports VERIFIED gender
+/// metadata for every installed voice (System.Speech VoiceInfo.Gender), so
+/// Male/Female selection resolves to real voices — never pitch tricks.
+/// </summary>
+public enum VoiceGenderPreference { SystemDefault, Male, Female }
+
 public sealed class TobiSettings
 {
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     public double FontScale { get; set; } = 1.0;        // 0.85 .. 2.0
     public double SpeechRate { get; set; } = 1.0;       // 0.5 .. 3.0 (maps to engine rate)
     public double SpeechPitch { get; set; } = 0.0;      // -5 .. 5 (engine units)
-    public string? VoiceName { get; set; }              // null = system default
+    public string? VoiceName { get; set; }              // explicit voice (overrides gender)
+    /// <summary>P0-05: preferred voice gender when no explicit voice chosen.</summary>
+    public VoiceGenderPreference VoiceGender { get; set; } = VoiceGenderPreference.SystemDefault;
     public bool SpeakStatusMessages { get; set; } = true;
     /// <summary>§1 Accessible Reading View: text scale applied in the reader.</summary>
     public double ReaderFontScale { get; set; } = 1.0;

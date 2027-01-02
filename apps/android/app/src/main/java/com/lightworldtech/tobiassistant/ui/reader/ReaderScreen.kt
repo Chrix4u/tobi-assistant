@@ -348,16 +348,28 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit) {
                             }
                         }
                     )
-                    // §1: Reprocess Document
+                    // §1: Reprocess Document — standard, and the P0-03
+                    // user-selectable OCR option for unreliable text layers
                     BigButton(
                         text = stringResource(R.string.reprocess_title),
                         description = stringResource(R.string.reprocess_hint),
                         enabled = !state.isReprocessing,
                         onClick = {
                             showMenu = false
-                            vm.reprocess()
+                            vm.reprocess(forceOcr = false)
                         }
                     )
+                    if (doc != null) {
+                        BigButton(
+                            text = stringResource(R.string.reprocess_force_ocr),
+                            description = stringResource(R.string.reprocess_force_ocr_hint),
+                            enabled = !state.isReprocessing,
+                            onClick = {
+                                showMenu = false
+                                vm.reprocess(forceOcr = true)
+                            }
+                        )
+                    }
                     BigButton(
                         text = stringResource(R.string.reader_export_text),
                         description = stringResource(R.string.reader_export_text),
@@ -693,7 +705,11 @@ private fun OriginalPageView(
 /** Small helper so the overlay scales exactly like the image. */
 private fun Modifier.graphicsLayerScaleCompat(scale: Float): Modifier = this.scale(scale)
 
-/** Renders the original page: PDFium for PDFs, the stored image otherwise. */
+/**
+ * Renders the UNTOUCHED original page (P0-02): PDFium for PDFs
+ * (original.pdf), and for image/camera documents the preserved original-N
+ * file — never the contrast-enhanced page-N.jpg approximation.
+ */
 private fun renderOriginalPage(
     app: TobiApplication,
     documentId: Long,
@@ -719,15 +735,22 @@ private fun renderOriginalPage(
                     }
                 }
             }
-        } else if (storedImage != null) {
-            val file = File(storedImage)
-            if (file.exists()) {
-                val options = android.graphics.BitmapFactory.Options().apply {
-                    inSampleSize = 1
-                }
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
-            } else null
-        } else null
+        } else {
+            // image/camera documents: prefer the preserved ORIGINAL file;
+            // fall back to the processed page image only when it is missing
+            val originalImage = File(dir, "original-$page")
+            val file = when {
+                originalImage.exists() -> originalImage
+                storedImage != null && File(storedImage).exists() -> File(storedImage)
+                else -> null
+            }
+            file?.let {
+                android.graphics.BitmapFactory.decodeFile(
+                    it.absolutePath,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 }
+                )
+            }
+        }
     } catch (_: Exception) {
         null
     }

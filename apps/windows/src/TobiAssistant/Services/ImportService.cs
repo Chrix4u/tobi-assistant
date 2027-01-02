@@ -164,7 +164,8 @@ public sealed class ImportService : IDisposable
     public ImportResult ImportPdf(string pdfPath, IProgress progress) =>
         ImportOrReprocessPdf(pdfPath, null, progress);
 
-    private ImportResult ImportOrReprocessPdf(string pdfPath, long? existingDocumentId, IProgress progress)
+    private ImportResult ImportOrReprocessPdf(string pdfPath, long? existingDocumentId, IProgress progress,
+        bool forceOcr = false)
     {
         var bytes = File.ReadAllBytes(pdfPath);
         if (bytes.Length == 0) throw new ImportException("The file is empty or unreadable.");
@@ -240,7 +241,8 @@ public sealed class ImportService : IDisposable
                 var reliability = TextLayerReliability.Evaluate(nativeRaw);
                 var hasContentImage = PdfPigTextExtractor.HasContentImage(bytes, i);
 
-                switch (ImportPolicy.Classify(nativeReading.Trim().Length, hasContentImage, reliability.Reliable))
+                switch (forceOcr ? PageKind.ScannedImage
+                    : ImportPolicy.Classify(nativeReading.Trim().Length, hasContentImage, reliability.Reliable))
                 {
                     case PageKind.NativeText:
                         _library.InsertPage(documentId, i, nativeReading, nativeRaw, null, 0, 0,
@@ -272,11 +274,18 @@ public sealed class ImportService : IDisposable
                                 summary.UnreadablePages++;
                                 break;
                             }
-                            var imageText = NativeOcrMerger.ExtractImageText(
-                                nativeReading, result.Lines.Select(l => l.Text));
-                            var merged = NativeOcrMerger.Merge(nativeReading, imageText);
+                            // P0-03: keep the image-only OCR lines WITH their
+                            // boxes, merge their text, and encode BOTH the
+                            // native blocks and image-only blocks into the
+                            // layout — the reader previously preferred the
+                            // native-only blocks, so merged OCR content was
+                            // stored but invisible in Reading view.
+                            var imageLines = NativeOcrMerger.ExtractImageLines(nativeReading, result.Lines);
+                            var merged = NativeOcrMerger.Merge(
+                                nativeReading, imageLines.Select(l => l.Text).ToList());
+                            var size = PdfPageSize(bytes, i);
                             _library.InsertPage(documentId, i, merged, nativeRaw, null, 0, 0,
-                                PageLayoutJson.Encode(layout, PdfPageSize(bytes, i).width, PdfPageSize(bytes, i).height),
+                                PageLayoutJson.EncodeHybrid(layout, imageLines, result.Width, result.Height, size.width, size.height),
                                 fromOcr: false, result.LowConfidence);
                             if (result.LowConfidence) summary.LowConfidencePages++;
                         }
@@ -323,7 +332,8 @@ public sealed class ImportService : IDisposable
                         var rendered = DocnetPdfRenderer.RenderPage(pdfPath, i);
                         if (rendered == null)
                         {
-                            _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
+                            _library.InsertPage(documentId, i, string.Empty, forceOcr && nativeRaw.Length > 0 ? nativeRaw : null,
+                                null, 0, 0, null, fromOcr: false);
                             summary.UnreadablePages++;
                             break;
                         }
@@ -337,7 +347,8 @@ public sealed class ImportService : IDisposable
                             }
                             catch (Exception)
                             {
-                                _library.InsertPage(documentId, i, string.Empty, null, null, 0, 0, null, fromOcr: false);
+                                _library.InsertPage(documentId, i, string.Empty, forceOcr && nativeRaw.Length > 0 ? nativeRaw : null,
+                                    null, 0, 0, null, fromOcr: false);
                                 summary.UnreadablePages++;
                                 break;
                             }
@@ -347,7 +358,9 @@ public sealed class ImportService : IDisposable
                             if (storedText.Trim().Length == 0) summary.EmptyPages++;
                             if (result.LowConfidence) summary.LowConfidencePages++;
                             var size = PdfPageSize(bytes, i);
-                            _library.InsertPage(documentId, i, storedText, null,
+                            _library.InsertPage(documentId, i, storedText,
+                                // P0-03: keep the embedded layer for transparency when OCR was forced
+                                forceOcr && nativeRaw.Length > 0 ? nativeRaw : null,
                                 $"page-{i}.jpg", result.Width, result.Height,
                                 PageLayoutJson.EncodeOcrLines(result.Lines, result.Width, result.Height, size.width, size.height),
                                 fromOcr: true, result.LowConfidence);
@@ -395,8 +408,12 @@ public sealed class ImportService : IDisposable
     /// PDF with the current engine, keeping files, reading history and the
     /// completed flag. Bookmarks are relocated by anchor text; downgrades
     /// (page-level fallback) are counted and reported.
+    /// TA-001B P0-03: [forceOcr] re-reads every page with OCR regardless of
+    /// the embedded layer (user-selectable for unreliable text layers),
+    /// while preserving the raw embedded text.
     /// </summary>
-    public (ImportSummary Summary, int DowngradedBookmarks) ReprocessPdf(long documentId, IProgress progress)
+    public (ImportSummary Summary, int DowngradedBookmarks) ReprocessPdf(long documentId, IProgress progress,
+        bool forceOcr = false)
     {
         var original = Path.Combine(StoragePaths.DocumentDir(documentId), "original.pdf");
         if (!File.Exists(original))
@@ -414,7 +431,7 @@ public sealed class ImportService : IDisposable
         }
         var current = _library.ListBookmarks(documentId);
 
-        var result = ImportOrReprocessPdf(original, documentId, progress);
+        var result = ImportOrReprocessPdf(original, documentId, progress, forceOcr);
 
         // relocate bookmarks against the NEW sentence index
         var document = _library.LoadDocument(documentId);

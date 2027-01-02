@@ -123,3 +123,26 @@ fun SettingsSection(title: String, content: @Composable () -> Unit) {
         }
     }
 }
+
+/**
+ * TA-001B P0-05: single-select chip for the voice-gender preference. A
+ * disabled chip carries an accessible "not available on this device" state —
+ * unavailable options are visible and explained, never silently removed.
+ */
+@Composable
+fun GenderChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        enabled = enabled,
+        onClick = onClick,
+        label = { Text(label) },
+        modifier = Modifier.semantics {
+            contentDescription = label + if (enabled) "" else " — not available on this device"
+        }
+    )
+}

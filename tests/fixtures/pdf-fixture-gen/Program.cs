@@ -191,6 +191,44 @@ File.WriteAllBytes(Path.Combine(fixturesDir, "corrupt.pdf"),
     File.WriteAllBytes(Path.Combine(fixturesDir, "legal.pdf"), builder.Build());
 }
 
+// ------------------------------------------------- TA-001B P0-06 court fixture
+// Reproduces the structure of the owner's screenshot (Ghanaian writ of
+// summons) with fully synthetic parties: centered court headings, BETWEEN +
+// party identification rows, numbered clauses with HANGING indents,
+// alphabetic and roman sub-clauses and multi-digit clause numbers.
+{
+    var builder = new SearchablePdfBuilder(fontData);
+    var runs = new List<SearchablePdfBuilder.PositionedRun>();
+    float CenterX(string text, float size) => (595f - builder.MeasureText(text, size)) / 2f;
+
+    runs.Add(new("IN THE HIGH COURT OF GHANA", CenterX("IN THE HIGH COURT OF GHANA", 14), 60, 14));
+    runs.Add(new("HOLDEN AT ACCRA", CenterX("HOLDEN AT ACCRA", 12), 80, 12));
+    runs.Add(new("SYNTHETIC WRIT OF SUMMONS SUIT NO. T/1/2027", CenterX("SYNTHETIC WRIT OF SUMMONS SUIT NO. T/1/2027", 11), 100, 11));
+    runs.Add(new("BETWEEN", CenterX("BETWEEN", 11), 140, 11));
+    runs.Add(new("KOFI MENSAH", 60, 160, 11));
+    runs.Add(new("PLAINTIFF", 380, 160, 11));
+    runs.Add(new("AND", CenterX("AND", 11), 180, 11));
+    runs.Add(new("AMA BOAKYE", 60, 200, 11));
+    runs.Add(new("DEFENDANT", 380, 200, 11));
+
+    runs.Add(new("1. The plaintiff claims against the defendant for recovery of the", 60, 230, 11));
+    runs.Add(new("sum of GH\u00A212,500.00 being the balance of the purchase price.", 100, 246, 11));
+    runs.Add(new("2. The plaintiff relies on the following particulars:", 60, 278, 11));
+    runs.Add(new("(a) the purchase price of the property known as Test Plot 7;", 100, 302, 11));
+    runs.Add(new("which the defendant has failed to complete;", 135, 318, 11));
+    runs.Add(new("(b) general damages for breach of contract;", 100, 342, 11));
+    runs.Add(new("(c) interest at 12.5 per cent per annum from 12 March 2024.", 100, 366, 11));
+    runs.Add(new("3. Part payments already received were as follows:", 60, 398, 11));
+    runs.Add(new("(i) GH\u00A250.00 paid on 3 April 2024;", 100, 422, 11));
+    runs.Add(new("(ii) GH\u00A2500.00 paid on 27 June 2024.", 100, 446, 11));
+    runs.Add(new("10. The defendant shall file an appearance within 8 days.", 60, 478, 11));
+    runs.Add(new("11. The defendant may admit or deny the claim in writing.", 60, 502, 11));
+    runs.Add(new("12. DATED this 12th day of January 2027.", 60, 526, 11));
+
+    builder.AddPositionedTextPage(runs);
+    File.WriteAllBytes(Path.Combine(fixturesDir, "legal_court.pdf"), builder.Build());
+}
+
 // Broken text layer: the ToUnicode map is corrupted to private-use
 // codepoints — extraction yields PUA garbage that must be detected and
 // re-read with OCR (TA-001A §1 acceptance test 5).
@@ -208,7 +246,7 @@ File.WriteAllBytes(Path.Combine(fixturesDir, "corrupt.pdf"),
 
 // ----------------------------------------------------------- verify round-trip
 foreach (var name in new[] { "native_text.pdf", "multipage_scanned.pdf", "mixed.pdf", "large_text.pdf",
-        "multicolumn.pdf", "table.pdf", "slides.pdf", "legal.pdf", "broken_layer.pdf" })
+        "multicolumn.pdf", "table.pdf", "slides.pdf", "legal.pdf", "legal_court.pdf", "broken_layer.pdf" })
 {
     using var doc = UglyToad.PdfPig.PdfDocument.Open(Path.Combine(fixturesDir, name));
     Console.WriteLine($"{name}: {doc.NumberOfPages} pages, valid PDF");

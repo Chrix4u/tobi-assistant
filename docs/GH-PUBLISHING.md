@@ -64,3 +64,14 @@ v0.1.0 Windows binaries are not code-signed; Windows shows an "unknown
 publisher" SmartScreen prompt on first run ("More info" → "Run anyway").
 Purchase a code-signing certificate for Lightworld Technologies Limited and
 add a `signtool` step to `windows.yml` after `build-installer.ps1`.
+
+## 6. Test-candidate releases (TA-001B)
+
+Until the manual device acceptance gate passes (see
+`docs/ACCESSIBILITY-TESTING-REPORT.md` §1C), releases publish as
+**pre-releases**: after CI attaches the Windows installer, edit the release
+via the API — `prerelease: true` and a title carrying "TEST CANDIDATE" — so
+nobody mistakes it for an accepted build. The official APK (official
+keystore, built locally because `TOBI_KEYSTORE_BASE64` is not configured)
+and the CI-built portable zip are attached exactly as for 0.1.2; verify
+every asset by download + SHA-256 before announcing.

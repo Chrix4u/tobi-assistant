@@ -74,6 +74,22 @@
                     <ComboBox x:Name="VoiceCombo" Width="440" HorizontalAlignment="Left"
                               SelectionChanged="VoiceCombo_OnSelectionChanged"
                               AutomationProperties.Name="Voice. Uses the voices installed on this computer."/>
+                    <TextBlock Text="Voice preference (P0-05):" Margin="0,12,0,4"/>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="GenderSystem" Content="_System default" GroupName="VoiceGender"
+                                     Margin="0,0,16,0" Checked="GenderSystem_OnChecked"
+                                     AutomationProperties.HelpText="Uses the voice Windows selects by default"/>
+                        <RadioButton x:Name="GenderMale" Content="_Male voice" GroupName="VoiceGender"
+                                     Margin="0,0,16,0" Checked="GenderMale_OnChecked"
+                                     AutomationProperties.HelpText="Uses a male voice installed on this computer"/>
+                        <RadioButton x:Name="GenderFemale" Content="_Female voice" GroupName="VoiceGender"
+                                     Checked="GenderFemale_OnChecked"
+                                     AutomationProperties.HelpText="Uses a female voice installed on this computer"/>
+                    </StackPanel>
+                    <TextBlock x:Name="GenderAvailability" TextWrapping="Wrap" Margin="0,4,0,0"
+                               AutomationProperties.LiveSetting="Polite"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"
+                               Text="Installed voices report their gender, so a missing preference is shown honestly instead of being simulated."/>
                     <Button Content="_Test voice" Style="{StaticResource Tobi.ButtonPrimary}"
                             HorizontalAlignment="Left" Click="TestVoice_Click"
                             AutomationProperties.HelpText="Speaks a short sample through the selected voice"/>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -258,6 +259,20 @@ fun HomeScreen(
 
             if (statusText.isNotEmpty()) {
                 StatusAnnouncer(message = statusText, settings = settings, speaker = app.speaker)
+                // P0-03: cooperative cancellation — visible while an import
+                // is running, announced for screen readers.
+                val busy = importState is ImportState.Working ||
+                    shareIntakeState is com.lightworldtech.tobiassistant.ShareIntake.State.Working
+                if (busy) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Button(onClick = { vm.cancelImport() }) {
+                            Text(stringResource(R.string.import_cancel))
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(8.dp))

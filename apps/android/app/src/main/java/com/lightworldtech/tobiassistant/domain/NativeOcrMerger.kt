@@ -43,4 +43,26 @@ object NativeOcrMerger {
     fun merge(nativeText: String, imageTextLines: List<String>): String =
         if (imageTextLines.isEmpty()) nativeText
         else nativeText + "\n\n" + imageTextLines.joinToString("\n")
+
+    /**
+     * P0-03 box-aware variant (C# twin: ExtractImageLines): keeps the OCR
+     * lines NOT already present in the native text together WITH their pixel
+     * boxes, so the image-only content can be encoded into the page's
+     * reading blocks instead of being invisible to the reader.
+     */
+    fun extractImageLines(nativeText: String, ocrLines: List<OcrLine>): List<OcrLine> {
+        val nativeBlob = normalizeForCompare(nativeText)
+        val seen = mutableSetOf<String>()
+        val result = mutableListOf<OcrLine>()
+        for (line in ocrLines) {
+            val trimmed = line.text.trim()
+            if (trimmed.isEmpty()) continue
+            val norm = normalizeForCompare(trimmed)
+            if (norm.length < 3) continue            // too short to trust as image text
+            if (nativeBlob.contains(norm)) continue  // already in the native text
+            if (!seen.add(norm)) continue            // duplicate OCR line
+            result.add(line.copy(text = trimmed))
+        }
+        return result
+    }
 }

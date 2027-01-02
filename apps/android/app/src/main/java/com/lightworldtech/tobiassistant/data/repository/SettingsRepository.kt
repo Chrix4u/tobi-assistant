@@ -8,13 +8,23 @@ import kotlinx.coroutines.flow.StateFlow
 /** Visual theme chosen by the user (§4: HIGH_CONTRAST accessibility mode). */
 enum class ThemeMode { SYSTEM, LIGHT, DARK, HIGH_CONTRAST }
 
+/**
+ * P0-05 voice-gender preference: Male, Female or the system default. The
+ * resolution uses ONLY engine-reported voice metadata; when the engine
+ * reports no gendered voices the preference is surfaced honestly as
+ * unavailable instead of being simulated with pitch.
+ */
+enum class VoiceGenderPreference { SYSTEM_DEFAULT, MALE, FEMALE }
+
 /** User settings, persisted locally in SharedPreferences (no account, no network). */
 data class TobiSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val fontScale: Float = 1.0f,        // 0.85 .. 2.0
     val speechRate: Float = 1.0f,       // 0.5 .. 3.0
     val pitch: Float = 1.0f,            // 0.5 .. 2.0
-    val voiceName: String? = null,      // null = engine default
+    val voiceName: String? = null,      // explicit voice (overrides gender)
+    /** P0-05: preferred voice gender when no explicit voice is chosen. */
+    val voiceGender: VoiceGenderPreference = VoiceGenderPreference.SYSTEM_DEFAULT,
     val speakStatusMessages: Boolean = true,
     /** Offline-capable voices only (TA-001A P1-9, default ON for private
      * document mode: speech must never silently require the network). */
@@ -50,6 +60,11 @@ class SettingsRepository(context: Context) {
             speechRate = prefs.getFloat(KEY_RATE, 1.0f).coerceIn(0.5f, 3.0f),
             pitch = prefs.getFloat(KEY_PITCH, 1.0f).coerceIn(0.5f, 2.0f),
             voiceName = prefs.getString(KEY_VOICE, null),
+            voiceGender = when (prefs.getString(KEY_VOICE_GENDER, "system")) {
+                "male" -> VoiceGenderPreference.MALE
+                "female" -> VoiceGenderPreference.FEMALE
+                else -> VoiceGenderPreference.SYSTEM_DEFAULT
+            },
             speakStatusMessages = prefs.getBoolean(KEY_SPEAK_STATUS, true),
             offlineVoicesOnly = prefs.getBoolean(KEY_OFFLINE_VOICES, true),
             readerFontFamily = prefs.getString(KEY_READER_FONT, "Default") ?: "Default",
@@ -70,6 +85,11 @@ class SettingsRepository(context: Context) {
             .putFloat(KEY_RATE, next.speechRate)
             .putFloat(KEY_PITCH, next.pitch)
             .putString(KEY_VOICE, next.voiceName)
+            .putString(KEY_VOICE_GENDER, when (next.voiceGender) {
+                VoiceGenderPreference.MALE -> "male"
+                VoiceGenderPreference.FEMALE -> "female"
+                VoiceGenderPreference.SYSTEM_DEFAULT -> "system"
+            })
             .putBoolean(KEY_SPEAK_STATUS, next.speakStatusMessages)
             .putBoolean(KEY_OFFLINE_VOICES, next.offlineVoicesOnly)
             .putString(KEY_READER_FONT, next.readerFontFamily)
@@ -86,6 +106,7 @@ class SettingsRepository(context: Context) {
         const val KEY_RATE = "speech_rate"
         const val KEY_PITCH = "pitch"
         const val KEY_VOICE = "voice"
+        const val KEY_VOICE_GENDER = "voice_gender"
         const val KEY_SPEAK_STATUS = "speak_status"
         const val KEY_OFFLINE_VOICES = "offline_voices_only"
         const val KEY_READER_FONT = "reader_font_family"

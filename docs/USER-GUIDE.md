@@ -81,6 +81,46 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## New in 0.1.3
+
+- **Court documents reconstruct accurately.** Numbered clauses ("1.",
+  "10.", "2.1", "12(a)", "(a)", "(iii)") are each read as their own item —
+  none merged, none lost — and hanging-indent continuation lines stay
+  inside their clause. Centered court headings ("IN THE HIGH COURT OF
+  GHANA…") and party rows ("… PLAINTIFF / … DEFENDANT") are kept separate.
+  Wrapped citations such as "…section / 5(1) of the Act" are no longer
+  mistaken for new clauses. Hyphenated words are NEVER rewritten: a word
+  split across lines keeps its hyphen exactly as printed.
+- **Mixed documents show everything.** Pages that combine real text with
+  text inside images (stamps, scans embedded in PDFs) previously hid the
+  image text in Reading view; it is now read in position, without
+  duplication.
+- **Speech reliability.** If the speech engine ever accepts a sentence but
+  produces no sound, Tobi now detects it (timeout watchdog), says "The
+  speech engine stopped responding", and keeps your place — reading never
+  freezes silently again. Very long sentences are split at natural points
+  so no sentence is too long for the engine. A call pausing reading
+  resumes automatically when the call ends. The Settings diagnostics panel
+  adds the audio route (speaker/wired/Bluetooth), audio-focus state and the
+  last engine error.
+- **Cancel an import.** While a document is being recognized, a Cancel
+  button appears; cancelling removes the partial document cleanly.
+- **Male and female voices.** Settings → Speech → Voice preference offers
+  System default / Male / Female on both platforms. Windows uses the real
+  gender reported by installed voices; Android uses the gender your speech
+  engine reports. If a preference is not available on the device it is
+  shown switched off with an explanation — Tobi never fakes a voice gender
+  by changing pitch.
+- **Original view shows the true original** for photographed documents too
+  (previously the contrast-enhanced copy was shown).
+- **Windows toolbar fix:** long document titles no longer push the
+  Reading/Original view controls off screen — the title truncates visually
+  while its full name stays available to screen readers; secondary actions
+  (bookmarks, reprocess, export, share) live in the More menu.
+- **This is a TEST CANDIDATE release**: please run the checks in
+  docs/ACCESSIBILITY-TESTING-REPORT.md §1C (audible male/female voice,
+  offline reading, upgrade) before relying on it.
+
 ## New in 0.1.2
 
 - **Much more accurate document text.** A layout-aware engine now

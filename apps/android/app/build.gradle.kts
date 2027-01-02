@@ -15,8 +15,8 @@ android {
         applicationId = "com.lightworldtech.tobiassistant"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -140,4 +140,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    // P0-03: a REAL org.json for JVM tests so the layout-JSON codec
+    // (PageLayoutJson.encodeHybrid) is unit-testable — the android.jar stub
+    // no-ops JSONObject when returnDefaultValues is on.
+    testImplementation("org.json:json:20240303")
 }

@@ -22,3 +22,15 @@ clean inputs).
 
 Full text of the synthetic judgment used for image fixtures is printed by
 `scripts/make_test_images.py` (constant `JUDGMENT`).
+
+## TA-001B P0-06 additions
+
+| Fixture | Type | Expected outcome |
+| --- | --- | --- |
+| `legal_court.pdf` | Native-text writ of summons (owner's screenshot structure, synthetic parties) | Headings separate and ordered: "IN THE HIGH COURT OF GHANA", "HOLDEN AT ACCRA", "SYNTHETIC WRIT OF SUMMONS SUIT NO. T/1/2027" (one heading block), "BETWEEN" separate. Party rows separate blocks: "KOFI MENSAH" + "PLAINTIFF", "AMA BOAKYE" + "DEFENDANT". Clauses 1, 2, 3, 10, 11, 12 and sub-clauses (a), (b), (c), (i), (ii) each their own list item — none merged, none missing; clause 1's continuation "sum of GH¢12,500.00 … purchase price." stays INSIDE clause 1; (a)'s continuation "which the defendant has failed to complete;" stays inside (a). Exact strings preserved: "GH¢12,500.00", "GH¢50.00 paid on 3 April 2024", "12.5 per cent per annum from 12 March 2024", "Test Plot 7", "12th day of January 2027". |
+| `multicolumn.pdf` `table.pdf` `slides.pdf` `legal.pdf` `broken_layer.pdf` | 0.1.2 layout set | Unchanged expectations (see docs/TEST-RESULTS.md §1); regenerated binaries are byte-compatible in content |
+
+Automated ground truth for `legal_court.pdf` is asserted by
+`TextLayoutEngineTests.Court_fixture_headings_parties_and_clauses_reconstruct_exactly`
+(.NET) and `TextLayoutEngineTest.court_structure_reconstructs_exactly` (Kotlin
+twin) — the device run verifies the same outcome through the real importer.

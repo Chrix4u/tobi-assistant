@@ -83,6 +83,15 @@ class HomeViewModel(private val app: TobiApplication) : ViewModel() {
         }
     }
 
+    /**
+     * P0-03: cooperative cancellation — the running import stops at the next
+     * page boundary, the partial document is cleaned up and the user sees an
+     * "import canceled" message instead of a half-readable document.
+     */
+    fun cancelImport() {
+        app.documents.requestCancelImport()
+    }
+
     fun consumeResult() {
         _importState.value = ImportState.Idle
     }

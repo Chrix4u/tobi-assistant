@@ -51,7 +51,13 @@ class MlKitOcrEngine(private val context: Context) : OcrEngine {
                     validConfidence++
                     if (confidence < com.lightworldtech.tobiassistant.domain.ImportPolicy.LOW_CONFIDENCE_THRESHOLD) lowConfidence++
                 }
-                OcrLine(line.text, box, confidence)
+                OcrLine(line.text,
+                    // P0-03: pure-domain box (JVM-testable) instead of the
+                    // engine's android.graphics.Rect
+                    com.lightworldtech.tobiassistant.domain.OcrBox(
+                        box.left, box.top, box.right, box.bottom
+                    ),
+                    confidence)
             }
             if (lines.isEmpty()) continue
             val blockText = lines.joinToString("\n") { it.text }

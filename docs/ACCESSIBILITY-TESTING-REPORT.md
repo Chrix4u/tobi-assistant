@@ -1,4 +1,4 @@
-# Accessibility testing report — Tobi Assistant 0.1.2 (TA-001A second round)
+# Accessibility testing report — Tobi Assistant 0.1.3 (TA-001B; 0.1.2 history retained)
 
 Report date: 1 January 2027 · Author: Implementation Engineer (Z.ai)
 (Supersedes the 0.1.0 report of 31 December 2026; its content is included
@@ -119,6 +119,34 @@ voice preservation, Test Voice + diagnostics panel, and the announcement
 router (live region when TalkBack runs, own TTS otherwise — no duplicates).
 What cannot be honestly claimed without hardware is AUDIBLE playback, and it
 is not claimed anywhere.
+
+## 1C. TA-001B (v0.1.3) — pilot-defect acceptance matrix
+
+The 13 required tests from directive P0-06. Same honesty rule: automated
+where the environment allows, otherwise the exact manual procedure on the
+pilot device. **v0.1.3 ships as a test candidate until every device row is
+passed by the owner.**
+
+| # | Test (P0-06) | Status | Evidence / exact procedure |
+| --- | --- | --- | --- |
+| 1 | Court document headings, each separate and in order | **PASS (automated)** | `legal_court.pdf` fixture (owner-screenshot structure, fictional parties) + `Court_fixture_headings_parties_and_clauses_reconstruct_exactly` (.NET) and `court_structure_reconstructs_exactly` (Kotlin twin): centered court header is one heading block, "BETWEEN" separate, party rows separate, order asserted. Device: import `tests/fixtures/legal_court.pdf` → Reading view → verify by ear. |
+| 2 | Numbered legal clauses: none merged, missing or wrongly split | **PASS (automated)** | Same tests assert clauses 1, 2, 3, 10, 11, 12 and sub-clauses (a)(b)(c)(i)(ii) are each their own list item, with hanging-indent continuations INSIDE their clause; citation-guard test proves wrapped "5(1)…" lines are NOT clauses. |
+| 3 | Names, dates, figures exact for valid embedded text | **PASS (automated)** | "KOFI MENSAH", "AMA BOAKYE", "GH¢12,500.00", "GH¢50.00 paid on 3 April 2024", "12.5 per cent per annum from 12 March 2024", "Test Plot 7", "12th day of January 2027" — asserted character-exact in both engines; conservative hyphenation guarantees no character is added or removed anywhere. |
+| 4 | Scanned legal document OCR with disclosed uncertainty | Automated at routing level (UNRELIABLE_TEXT/SCANNED detection, confidence flags, per-page announcements). **On-device: procedure.** | Photograph the printed `tests/fixtures/legal_court.pdf` ground-truth page (or use `multipage_scanned.pdf`); import; confirm the low-confidence announcement fires for hard pages and that recognized text matches ground truth ≥85% while differences are ANNOUNCED, never hidden. |
+| 5 | Mixed-content PDF: no omitted or duplicated OCR content | **PASS (automated — the P0-03 defect is fixed and unit-tested)** | `Hybrid_blocks_include_image_only_ocr_content` (.NET + Kotlin): native + image-only blocks both present, duplicate OCR lines dropped, reading text == block content. Device: import a PDF with a scanned stamp over text; the stamp text must be READ, not just stored. |
+| 6 | Original View: original page layout preserved | **PASS (code-verified; device render: procedure)** | Original view renders `original.pdf` (PDFs) or the untouched `original-N` (images — 0.1.2 wrongly showed the enhanced copy). Device: open any imported document → Original view → zoom → compare against the source file; the reading-region highlight must track the spoken sentence when coordinates exist. |
+| 7 | Android import: complete document loads | **PASS (code + unit level; device end-to-end: procedure)** | Originals copied before processing; canceled/failed imports clean up fully; layout blocks now include hybrid content. Device: import `legal_court.pdf` + `mixed.pdf` + a camera photo; confirm every page is present and readable, then cancel a large import mid-run (button visible during progress) and confirm nothing was saved. |
+| 8 | Android MALE voice: audible on a physical device | **NOT PERFORMED (no hardware).** Gender resolution uses ONLY engine-reported metadata; no pitch tricks. | Settings → Speech → voice preference → Male (chip must be enabled; if disabled the engine reported no male voice — that state is honest, see P0-05). Press Test voice → sound must be audible; open a document → Read aloud 30 s; diagnostics panel: engine, selected voice + gender, route, volume, no last error. |
+| 9 | Android FEMALE voice: audible on a physical device | **NOT PERFORMED (no hardware).** | Same as #8 with Female preference. |
+| 10 | Offline reading with local voices | **NOT PERFORMED.** Offline-only voice mode is default ON; network voices are refused; the app holds no internet permission at all. | Airplane mode ON → repeat #8/#9; reading must continue unchanged (if the selected voice needed a network, Tobi announces the offline substitution BEFORE you start reading — check Settings diagnostics "offline" label). |
+| 11 | Automatic scrolling follows spoken content (both platforms) | Code-verified (sentence-y-offset scroll, animated, no focus stealing; unchanged from 0.1.2 regression suite). **On-device: procedure.** | Read a long multi-page document on Android and Windows; the spoken sentence stays visible across long paragraphs and page boundaries; with TalkBack/NVDA active, auto-scroll never steals focus; Follow Reading toggle + Return to position behave. |
+| 12 | Real TalkBack, NVDA and JAWS verification | **NOT PERFORMED.** Lint accessibility checks fatal in CI (0 errors); all controls labelled. | Full journeys as in §1B item 15, now including: voice-preference chips (disabled chips must announce "not available on this device"), import Cancel button, expanded speech diagnostics, Windows toolbar (long title truncates visually; the accessible name keeps the full title; More menu contains bookmarks/reprocess/export/share). |
+| 13 | Upgrade v0.1.2 → v0.1.3 keeps documents and settings | **NOT PERFORMED.** Schema unchanged (v3) — no migration code runs; migration harness re-verified; versionCode 4, same key ⇒ in-place update. | Install 0.1.2, import documents, add bookmarks, set voice + theme; install v0.1.3 APK over it (no uninstall); confirm every document, bookmark, position, reading-date filter and setting survived; on Windows run the 0.1.3 installer over 0.1.2. |
+
+**Gate:** TA-001B is not closed by green CI. Items 4, 6–13 require the
+owner's device run; the release stays marked as a test candidate
+(pre-release) until they pass. An accepted speech request or a green
+workflow is not evidence of audible playback — only the device run is.
 
 ## 2. What could NOT be tested (required disclosure)
 

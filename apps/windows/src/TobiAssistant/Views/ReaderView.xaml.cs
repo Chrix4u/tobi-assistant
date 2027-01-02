@@ -136,6 +136,10 @@ public partial class ReaderView : UserControl
         DocViewer.Document = flowDocument;
         OriginalPageTotal.Text = $" of {_document.PageCount}";
         TitleText.Text = _document.Title;
+        // P1-01: the toolbar truncates long titles visually, but the tooltip
+        // and the accessible name always carry the FULL document title.
+        TitleText.ToolTip = _document.Title;
+        System.Windows.Automation.AutomationProperties.SetName(TitleText, _document.Title);
 
         var saved = _services.Library.GetDocument(_documentId)?.ReadingPosition ?? -1;
         _currentSentence = saved >= 0 && saved < _sentenceTexts.Count ? saved : 0;
@@ -407,14 +411,25 @@ public partial class ReaderView : UserControl
 
         try
         {
-            var originalPdf = System.IO.Path.Combine(StoragePaths.DocumentDir(_documentId), "original.pdf");
+            var dir = StoragePaths.DocumentDir(_documentId);
+            var originalPdf = System.IO.Path.Combine(dir, "original.pdf");
             if (page?.FromOcr == false && File.Exists(originalPdf))
             {
                 _originalBitmap = DocnetPdfRenderer.RenderPage(originalPdf, _originalPage, maxSide: 2200);
             }
+            if (_originalBitmap == null)
+            {
+                // P0-02: image/camera documents — show the UNTOUCHED
+                // original-N file, never the contrast-enhanced page-N.jpg
+                // approximation; fall back to the processed image only when
+                // no original was preserved.
+                var originalImage = System.IO.Path.Combine(dir, $"original-{_originalPage}");
+                if (File.Exists(originalImage))
+                    _originalBitmap = new System.Drawing.Bitmap(originalImage);
+            }
             if (_originalBitmap == null && page?.ImagePath is { } relative)
             {
-                var full = System.IO.Path.Combine(StoragePaths.DocumentDir(_documentId), relative);
+                var full = System.IO.Path.Combine(dir, relative);
                 if (File.Exists(full))
                     _originalBitmap = new System.Drawing.Bitmap(full);
             }
@@ -626,12 +641,34 @@ public partial class ReaderView : UserControl
         {
             FontSize = 18
         };
+        // P1-01: secondary actions live here (accessible overflow menu) so
+        // the toolbar keeps the view-mode switch visible at all times.
+        var addBookmark = new MenuItem { Header = "Add _bookmark at reading position" };
+        addBookmark.Click += AddBookmark_Click;
+        var bookmarkList = new MenuItem { Header = "Show _bookmark list" };
+        bookmarkList.Click += ToggleBookmarks_Click;
+        var reprocess = new MenuItem { Header = "_Reprocess document…" };
+        reprocess.Click += (s, args) => Reprocess_Click(s, args, forceOcr: false);
+        var reprocessOcr = new MenuItem
+        {
+            Header = "Reprocess with _forced OCR…"
+        };
+        System.Windows.Automation.AutomationProperties.SetHelpText(reprocessOcr,
+            "Ignore the embedded PDF text and read every page with character recognition. " +
+            "Use this when the embedded text sounds wrong.");
+        reprocessOcr.Click += (s, args) => Reprocess_Click(s, args, forceOcr: true);
         var exportText = new MenuItem { Header = "Export _text…" };
         exportText.Click += ExportText_Click;
         var exportPdf = new MenuItem { Header = "Export searchable _PDF…" };
         exportPdf.Click += ExportPdf_Click;
         var share = new MenuItem { Header = "_Share (reveal in Explorer)" };
         share.Click += Share_Click;
+        menu.Items.Add(addBookmark);
+        menu.Items.Add(bookmarkList);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(reprocess);
+        menu.Items.Add(reprocessOcr);
+        menu.Items.Add(new Separator());
         menu.Items.Add(exportText);
         menu.Items.Add(exportPdf);
         menu.Items.Add(new Separator());
@@ -712,17 +749,21 @@ public partial class ReaderView : UserControl
     // ------------------------------------------------------------- reprocess
 
     /// <summary>§1: Reprocess Document — re-runs extraction in place; the
-    /// document, bookmarks (relocated) and reading history are preserved.</summary>
-    private async void Reprocess_Click(object sender, RoutedEventArgs e)
+    /// document, bookmarks (relocated) and reading history are preserved.
+    /// P0-03: [forceOcr] re-reads every page with OCR when the user does not
+    /// trust the embedded PDF text layer.</summary>
+    private async void Reprocess_Click(object sender, RoutedEventArgs e, bool forceOcr = false)
     {
-        var button = (Button)sender;
-        button.IsEnabled = false;
-        _window.SetStatus("Reprocessing document with the current reading engine…");
+        var button = sender as System.Windows.Controls.Primitives.ButtonBase;
+        if (button != null) button.IsEnabled = false;
+        _window.SetStatus(forceOcr
+            ? "Re-reading every page with character recognition (embedded text ignored)…"
+            : "Reprocessing document with the current reading engine…");
         try
         {
             var result = await Task.Run(() => _services.Import.ReprocessPdf(_documentId,
                 new StatusProgress(message => Dispatcher.Invoke(() =>
-                    _window.SetStatus(message, speak: false)))));
+                    _window.SetStatus(message, speak: false))), forceOcr));
             LoadDocument();
             var downgraded = result.DowngradedBookmarks > 0
                 ? $" {result.DowngradedBookmarks} bookmark(s) could only be moved to their page."
@@ -735,9 +776,13 @@ public partial class ReaderView : UserControl
         }
         finally
         {
-            button.IsEnabled = true;
+            if (button != null) button.IsEnabled = true;
         }
     }
+
+    /// <summary>P0-03: the user-selectable forced-OCR reprocess entry.</summary>
+    private void ReprocessForceOcr_Click(object sender, RoutedEventArgs e) =>
+        Reprocess_Click(sender, e, forceOcr: true);
 
     /// <summary>Marshals importer progress messages to the status live region.</summary>
     private sealed class StatusProgress(Action<string> report) : ImportService.IProgress

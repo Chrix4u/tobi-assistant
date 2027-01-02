@@ -102,3 +102,26 @@ are marked accordingly.
 18. ML Kit sometimes reports no per-line confidence (−1); those pages
     cannot be flagged as low-confidence — only real confidence values
     (Tesseract always provides them) feed the P0-6 announcements.
+
+## TA-001B (0.1.3) notes
+
+19. **Bundled offline speech engines were evaluated and deliberately
+    deferred** (docs/SPEECH-FALLBACK-EVALUATION.md): GPLv3 licensing
+    (eSpeak NG, RHVoice) is a legal decision for Lightworld, and neural
+    engines (Piper, 60–120 MB per voice) could not be performance-validated
+    without hardware. The shipped fallback is the hardened system-engine
+    layer: watchdog, honest failure states, install/repair flows. Deferred
+    to TA-002 with an explicit acceptance gate.
+20. **Voice gender depends on engine-reported metadata.** Windows
+    System.Speech always reports it; many Android engines do not. On such
+    engines the Male/Female chips show an honest "not available" state
+    instead of simulating gender with pitch.
+21. The v0.1.3 acceptance matrix (docs/ACCESSIBILITY-TESTING-REPORT.md §1C)
+    still has open device rows: audible male/female playback, offline
+    reading, scanned-legal OCR on device, TalkBack/NVDA/JAWS passes, and
+    the 0.1.2 → 0.1.3 upgrade. **The release ships as a test candidate
+    (pre-release) until the owner passes them.**
+22. The engine's conservative hyphenation preserves every character but
+    means a typeset word break ("inter-pretation") is spoken with a brief
+    pause at the hyphen instead of being silently joined. Raw text always
+    shows exactly what the document contains.

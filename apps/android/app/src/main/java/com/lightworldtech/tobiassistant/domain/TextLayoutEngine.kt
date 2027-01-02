@@ -38,6 +38,16 @@ data class LayoutLine(
  */
 data class LayoutBlock(val kind: BlockKind, val text: String, val firstLineIndex: Int)
 
+/** Enumeration marker styles recognized at line start (P0-01, C# twin: MarkerStyle). */
+enum class MarkerStyle { BULLET, NUMBERED, MULTI_LEVEL, PAREN_LABEL, ALPHABETIC, ROMAN }
+
+/**
+ * A line-leading enumeration marker, parsed BEFORE paragraph grouping so
+ * numbered clauses are never merged into the preceding paragraph:
+ * "1.", "12.", "10(a)(i)", "2.1", "a.", "(a)", "(iii)" (C# twin: LineMarker).
+ */
+data class LineMarker(val token: String, val style: MarkerStyle)
+
 /** One text fragment (usually one glyph) with its pen-advance interval and
  * top-down baseline — C# twin: TextAtom. */
 data class TextAtom(
@@ -85,7 +95,7 @@ object TextLayoutEngine {
 
         val bodySize = bodyFontSize(lines)
         val spacing = medianLineSpacing(lines)
-        val blocks = buildBlocks(lines, bodySize, spacing, pageHeight)
+        val blocks = buildBlocks(lines, bodySize, spacing, pageWidth, pageHeight)
 
         val raw = StringBuilder()
         for (line in lines) {
@@ -317,35 +327,251 @@ object TextLayoutEngine {
         return if (bestJump >= 1.6) bestMid else 1.0
     }
 
+    // ---------------------------------------------------------------- markers
+
+    /** Abbreviation initials that must NEVER be treated as alphabetic clause
+     * markers ("s. 5 (1)" is a citation, not clause "s." — C# twin). */
+    private val excludedAlphaMarkers = hashSetOf("s", "no", "fig", "vs")
+
+    /** Party role words for identification rows (C# twin: PartyRoles). */
+    private val partyRoles = hashSetOf(
+        "PLAINTIFF", "DEFENDANT", "RESPONDENT", "PETITIONER", "APPELLANT",
+        "ACCUSED", "APPLICANT", "WITNESS", "EXHIBITOR", "GUARANTOR", "SURETY",
+        "LESSOR", "LESSEE", "VENDOR", "PURCHASER", "INSOLVENT", "DECEASED",
+        "INTERESTED PARTY", "JUDGMENT CREDITOR", "JUDGMENT DEBTOR"
+    )
+
+    /**
+     * Parses an enumeration marker from the start of a line, or null when the
+     * line does not start one. Twin rule set with the C# engine; every branch
+     * requires a space (or end of line) after the marker (P0-01).
+     */
+    fun parseMarker(lineText: String): LineMarker? {
+        if (lineText.isEmpty()) return null
+        var start = 0
+        while (start < lineText.length && start < 8 && lineText[start] == ' ') start++
+        val t = lineText.substring(start)
+        if (t.isEmpty()) return null
+
+        // ---- bullets: "• ", "- " (a space or end must follow the glyph)
+        if (t[0] == '\u2022' || t[0] == '-' || t[0] == '\u2013' || t[0] == '\u25AA' ||
+            t[0] == '\u00B7' || t[0] == '\u2023' || t[0] == '\u2043'
+        ) {
+            return if (t.length == 1 || t[1] == ' ') LineMarker(t[0].toString(), MarkerStyle.BULLET) else null
+        }
+
+        // ---- parenthesized labels: "(a)", "(12)", "(iii)", "(1a)"
+        if (t[0] == '(') {
+            val close = t.indexOf(')')
+            if (close in 2..5 && isSimpleLabel(t.substring(1, close)) &&
+                followedBySpaceOrEnd(t, close + 1)
+            ) return LineMarker(t.substring(0, close + 1), MarkerStyle.PAREN_LABEL)
+            return null
+        }
+
+        // ---- numeric family: "1.", "12)", "2.1", "1.2.3", "10(a)(i)"
+        val digits = countAsciiDigits(t, 0)
+        if (digits in 1..4) {
+            if (digits + 1 < t.length && (t[digits] == '.' || t[digits] == ')') &&
+                t[digits + 1] == ' ' && clauseStartFollow(t, digits + 2)
+            ) return LineMarker(t.substring(0, digits + 1), MarkerStyle.NUMBERED)
+            if (digits + 1 == t.length && (t[digits] == '.' || t[digits] == ')'))
+                return LineMarker(t, MarkerStyle.NUMBERED)
+
+            if (digits + 2 < t.length && t[digits] == '.' && t[digits + 1].let { it in '0'..'9' }) {
+                var levels = 1
+                var i = digits
+                while (i + 1 < t.length && t[i] == '.' && t[i + 1] in '0'..'9') {
+                    levels++
+                    i += 1 + countAsciiDigits(t, i + 1)
+                }
+                if (levels in 2..4 && followedBySpaceOrEnd(t, i) && clauseStartFollow(t, i))
+                    return LineMarker(t.substring(0, i), MarkerStyle.MULTI_LEVEL)
+            }
+
+            if (digits + 1 < t.length && t[digits] == '(') {
+                var end = digits
+                var groups = 0
+                while (end < t.length && t[end] == '(' && groups < 3) {
+                    val close = t.indexOf(')', end)
+                    if (close < 0 || close - end !in 2..5 || !isSimpleLabel(t.substring(end + 1, close))) break
+                    groups++
+                    end = close + 1
+                }
+                if (groups >= 1 && followedBySpaceOrEnd(t, end) && clauseStartFollow(t, end))
+                    return LineMarker(t.substring(0, end), MarkerStyle.MULTI_LEVEL)
+            }
+            return null
+        }
+
+        // ---- alphabetic: "a.", "bb)" — 1..2 lowercase letters (roman
+        // single/double letters pass through here too: "i.", "iv.")
+        val letters = countAsciiLower(t, 0)
+        if (letters in 1..2 && letters + 1 <= t.length && (t[letters] == '.' || t[letters] == ')')) {
+            if (followedBySpaceOrEnd(t, letters + 1)) {
+                val word = t.substring(0, letters)
+                if (word !in excludedAlphaMarkers)
+                    return LineMarker(t.substring(0, letters + 1), MarkerStyle.ALPHABETIC)
+            }
+        }
+
+        // ---- roman numerals, 3..4 chars (1..2 are covered above): "iii.", "xiv)"
+        val roman = countRomanChars(t)
+        if (roman in 3..4 && roman < t.length && (t[roman] == '.' || t[roman] == ')') &&
+            isValidRoman(t.substring(0, roman)) && followedBySpaceOrEnd(t, roman + 1)
+        ) return LineMarker(t.substring(0, roman + 1), MarkerStyle.ROMAN)
+
+        return null
+    }
+
+    private fun followedBySpaceOrEnd(t: String, index: Int): Boolean =
+        index >= t.length || t[index] == ' ' || t[index] == '\t'
+
+    /** Numbered clause text conventionally starts with a capital, a digit, an
+     * opening bracket or a quote; "12.5 per cent" and "5(1) of the Act"
+     * (wrapped citations) start lowercase and are rejected. */
+    private fun clauseStartFollow(t: String, index: Int): Boolean {
+        var i = index
+        while (i < t.length && t[i] == ' ') i++
+        if (i >= t.length) return true
+        val c = t[i]
+        return c in 'A'..'Z' || c in '0'..'9' || c == '(' || c == '"' || c == '\u201C' || c == '['
+    }
+
+    private fun countAsciiDigits(t: String, from: Int): Int {
+        var n = 0
+        var i = from
+        while (i < t.length && t[i] in '0'..'9') { n++; i++ }
+        return n
+    }
+
+    private fun countAsciiLower(t: String, from: Int): Int {
+        var n = 0
+        var i = from
+        while (i < t.length && t[i] in 'a'..'z') { n++; i++ }
+        return n
+    }
+
+    private fun countRomanChars(t: String): Int {
+        var n = 0
+        while (n < t.length && "ivxlcdmIVXLCDM".indexOf(t[n]) >= 0) n++
+        return n
+    }
+
+    /** Letters/digits, 1..4 chars, letter case uniform — "(a)", "(12)",
+     * "(iii)", "(1a)" (C# twin: IsSimpleLabel). */
+    private fun isSimpleLabel(inner: String): Boolean {
+        if (inner.length !in 1..4) return false
+        var hasUpper = false
+        var hasLower = false
+        for (c in inner) {
+            if (c in '0'..'9') continue
+            if (c in 'a'..'z') hasLower = true
+            else if (c in 'A'..'Z') hasUpper = true
+            else return false
+        }
+        return !(hasUpper && hasLower)
+    }
+
+    /** Valid subtractive roman numeral, 1..4 symbols, one case. "iii" ✓,
+     * "xiv" ✓, "mix" ✗, "ivx" ✗. 3-4 symbol numerals are outline
+     * enumerators (i..lxxxix) — c/d/m sequences are words, not clauses. */
+    private fun isValidRoman(s: String): Boolean {
+        if (s.length !in 1..4) return false
+        var lower = true
+        var upper = true
+        for (c in s) {
+            if (c in 'a'..'z') upper = false
+            else if (c in 'A'..'Z') lower = false
+            else return false
+        }
+        if (!lower && !upper) return false
+        if (s.length >= 3) {
+            for (c in s.lowercase()) if (c != 'i' && c != 'v' && c != 'x' && c != 'l') return false
+        }
+        val values = IntArray(s.length) { i ->
+            when (s[i].lowercaseChar()) {
+                'i' -> 1; 'v' -> 5; 'x' -> 10; 'l' -> 50; 'c' -> 100; 'd' -> 500; else -> 1000
+            }
+        }
+        var sum = 0
+        var i = 0
+        while (i < values.size) {
+            val next = if (i + 1 < values.size) values[i + 1] else 0
+            if (next > values[i]) {
+                val v = values[i]
+                val legalPair = (v == 1 && (next == 5 || next == 10)) ||
+                    (v == 10 && (next == 50 || next == 100)) ||
+                    (v == 50 && next == 500) || (v == 100 && next == 1000)
+                if (!legalPair) return false
+                if (i + 2 < values.size) return false // pair must end the numeral
+                sum += next - v
+                i++
+            } else {
+                sum += values[i]
+            }
+            i++
+        }
+        return sum > 0
+    }
+
     // ---------------------------------------------------------------- blocks
 
-    internal fun buildBlocks(
+    private enum class SpecialBlock { NONE, CENTERED, PARTY_ROW }
+
+    /**
+     * P0-01 block grouping. Decisions are made from PAGE GEOMETRY (marker
+     * text, X alignment, centering, font size) first; the vertical-gap rule
+     * is the LAST signal, not the primary one. Numbered clauses are
+     * recognized BEFORE paragraph grouping, so they are never merged into a
+     * preceding paragraph, and hanging-indent continuation lines stay inside
+     * their clause instead of being split off as new paragraphs. Exact twin
+     * of the C# BuildBlocks.
+     */
+    fun buildBlocks(
         orderedLines: List<LayoutLine>,
         bodySize: Double,
         spacing: Double,
+        pageWidth: Double,
         pageHeight: Double
     ): List<LayoutBlock> {
         val blocks = mutableListOf<LayoutBlock>()
         var paragraph = mutableListOf<LayoutLine>()
-        val flowLeft = if (orderedLines.isEmpty()) 0.0 else orderedLines.minOf { it.x }
-        // Adaptive paragraph detection: a line starts a new paragraph when
-        // the vertical gap JUMPS relative to the previous line-to-line gap,
-        // when it is first-line indented, or when the font size signals a
-        // heading (see the C# twin for rationale).
+        var openIsItem = false
+        var openSpecial = SpecialBlock.NONE
+        var openKind = BlockKind.PARAGRAPH
+        var blockLeft = 0.0
+        var openEndedSentence = false
         var previousGap: Double? = null
 
         fun flush() {
             if (paragraph.isEmpty()) return
             val text = joinParagraphLines(paragraph)
             if (text.isNotBlank()) {
-                val kind = classifyBlock(paragraph, text, bodySize, pageHeight)
+                val kind = if (openIsItem) BlockKind.LIST_ITEM else openKind
                 blocks.add(LayoutBlock(kind, text, orderedLines.indexOf(paragraph.first())))
             }
             paragraph = mutableListOf()
+            openIsItem = false
+            openSpecial = SpecialBlock.NONE
+            openKind = BlockKind.PARAGRAPH
+            openEndedSentence = false
+        }
+
+        fun startBlock(line: LayoutLine, isItem: Boolean, kind: BlockKind, special: SpecialBlock) {
+            flush()
+            paragraph.add(line)
+            openIsItem = isItem
+            openKind = kind
+            openSpecial = special
+            blockLeft = line.x
+            openEndedSentence = endsSentence(line.text)
         }
 
         var previous: LayoutLine? = null
         for (line in orderedLines) {
+            val gap = previous?.let { line.top - it.top }
+
             if (isPageNumber(line, pageHeight)) {
                 flush()
                 blocks.add(LayoutBlock(BlockKind.PAGE_NUMBER, line.text, orderedLines.indexOf(line)))
@@ -353,33 +579,182 @@ object TextLayoutEngine {
                 previousGap = null
                 continue
             }
-            val prev = previous
-            if (prev != null && prev.kind != LineKind.PAGE_NUMBER) {
-                val gap = line.top - prev.top
-                val indent = line.x - flowLeft
-                val previousIndent = prev.x - flowLeft
-                val startsNew =
-                    (previousGap != null && gap > previousGap!! * 1.4 && gap > bodySize * 1.2) ||
-                        (indent > bodySize * 0.6 && previousIndent <= bodySize * 0.3) ||
-                        isHeading(line, bodySize) != isHeading(prev, bodySize)
-                if (startsNew) flush()
+
+            // ---- 1. numbered/alphabetic/roman clauses BEFORE grouping (P0-01)
+            val marker = parseMarker(line.text)
+            if (marker != null && markerStartAllowed(previous, openEndedSentence, openSpecial, openKind)) {
+                startBlock(line, isItem = true, BlockKind.LIST_ITEM, SpecialBlock.NONE)
+                previous = line
                 previousGap = gap
+                continue
             }
-            paragraph.add(line)
+
+            // hanging-indent continuation of the OPEN clause: decided BEFORE
+            // the centering heuristic — a wide continuation line can look
+            // "centered" by coincidence, but a line at the clause's content
+            // column is by definition a continuation, never a new block.
+            val hangingContinuation = openIsItem && marker == null &&
+                line.x >= blockLeft + bodySize * 0.25 &&
+                line.x <= blockLeft + bodySize * 6.5
+
+            // ---- 2. centered headings / document titles and party rows
+            val centered = !hangingContinuation && isCenteredLine(line, pageWidth)
+            val party = !centered && !hangingContinuation && isPartyRow(line.text)
+            if (centered || party) {
+                // consecutive TIGHTLY spaced centered lines form ONE title
+                // block; a large vertical break (e.g. "BETWEEN" after the
+                // court header) starts a new centered block
+                if (centered && openSpecial == SpecialBlock.CENTERED && paragraph.isNotEmpty() &&
+                    gap != null && gap <= bodySize * 3.5
+                ) {
+                    paragraph.add(line)
+                    openEndedSentence = endsSentence(line.text)
+                } else {
+                    val kind = if (centered && looksLikeTitle(line, bodySize)) BlockKind.HEADING
+                    else BlockKind.PARAGRAPH
+                    startBlock(line, false, kind, if (centered) SpecialBlock.CENTERED else SpecialBlock.PARTY_ROW)
+                }
+                previous = line
+                previousGap = gap
+                continue
+            }
+
+            // ---- 3. an open centered/party block never absorbs body text
+            if (paragraph.isNotEmpty() && openSpecial != SpecialBlock.NONE) {
+                startBlock(line, false, freshKind(line, bodySize), SpecialBlock.NONE)
+            } else if (paragraph.isEmpty()) {
+                startBlock(line, false, freshKind(line, bodySize), SpecialBlock.NONE)
+            } else {
+                // ---- 4. continuation decision for the open block
+                val prev = previous!!
+                val sameLeft = kotlin.math.abs(line.x - prev.x) <= bodySize * 0.35
+                val sizeChange = isHeadingSize(line, bodySize) != isHeadingSize(prev, bodySize)
+                val firstLineIndent = line.x > prev.x + bodySize * 0.5
+                val gapJump = gap != null && previousGap != null &&
+                    gap > previousGap!! * 1.4 && gap > bodySize * 1.2
+
+                if (sizeChange) {
+                    startBlock(line, false, freshKind(line, bodySize), SpecialBlock.NONE)
+                } else if (firstLineIndent && !hangingContinuation) {
+                    startBlock(line, false, BlockKind.PARAGRAPH, SpecialBlock.NONE)
+                } else if (gapJump && !hangingContinuation) {
+                    startBlock(line, false, BlockKind.PARAGRAPH, SpecialBlock.NONE)
+                } else {
+                    paragraph.add(line)
+                    openEndedSentence = endsSentence(line.text)
+                }
+            }
+
             previous = line
+            previousGap = gap
         }
         flush()
         return blocks
     }
 
+    /** Kind for a block that starts on this line: oversized font or a short
+     * predominantly-uppercase line ("AFFIDAVIT OF KOFI MENSAH") is a heading
+     * (C# twin: FreshKind). */
+    private fun freshKind(line: LayoutLine, bodySize: Double): BlockKind =
+        if (isHeadingSize(line, bodySize) || (isMostlyUpper(line.text) && line.text.trim().length <= 80))
+            BlockKind.HEADING else BlockKind.PARAGRAPH
+
+    /** A marker line starts a new clause only when the previous line
+     * plausibly ENDS something: a sentence/clause, a heading or title (which
+     * carry no trailing punctuation), a party row, or another clause (inside
+     * a numbered region the next number is almost surely a new clause, even
+     * when the previous clause wrapped mid-sentence). Wrapped citations like
+     * "…under section / 5(1) of the Act" or "12.5 per cent" stay
+     * continuations: their lowercase follow-up fails the marker grammar
+     * before this guard is even consulted (P0-01). */
+    private fun markerStartAllowed(
+        previous: LayoutLine?,
+        openEndedSentence: Boolean,
+        openSpecial: SpecialBlock,
+        openKind: BlockKind
+    ): Boolean {
+        if (previous == null || previous.kind == LineKind.PAGE_NUMBER) return true
+        return openEndedSentence || openSpecial != SpecialBlock.NONE ||
+            openKind == BlockKind.HEADING || openKind == BlockKind.LIST_ITEM
+    }
+
+    /** Line text ends a sentence/clause (., :, ;, !, ?, ), quotes). */
+    private fun endsSentence(text: String): Boolean {
+        val t = text.trimEnd()
+        if (t.isEmpty()) return false
+        return when (t.last()) {
+            '.', ':', ';', '!', '?', ')', '"', '\u201D' -> true
+            else -> false
+        }
+    }
+
+    /** Geometric centering: left and right margins roughly equal and the
+     * line does not span the page (P0-01 alignment rule). */
+    fun isCenteredLine(line: LayoutLine, pageWidth: Double): Boolean {
+        if (pageWidth <= 0.0 || line.width <= 0.0) return false
+        if (line.width > pageWidth * 0.8) return false
+        val leftMargin = line.x
+        val rightMargin = pageWidth - (line.x + line.width)
+        return kotlin.math.abs(leftMargin - rightMargin) <= maxOf(6.0, pageWidth * 0.025)
+    }
+
+    /** Centered line that reads as a title/heading: larger than body or
+     * predominantly uppercase ("IN THE HIGH COURT OF GHANA"). */
+    private fun looksLikeTitle(line: LayoutLine, bodySize: Double): Boolean =
+        line.fontSize >= bodySize * 1.05 || isMostlyUpper(line.text)
+
+    private fun isMostlyUpper(text: String): Boolean {
+        var letters = 0
+        var upper = 0
+        for (c in text) {
+            if (!c.isLetter()) continue
+            letters++
+            if (c.isUpperCase()) upper++
+        }
+        return letters >= 4 && upper * 10 >= letters * 7
+    }
+
+    /** Party identification rows (P0-01): "PLAINTIFF: Kofi Mensah" or
+     * "KOFI MENSAH                PLAINTIFF". Never merged into body. */
+    fun isPartyRow(text: String): Boolean {
+        val t = text.trim()
+        if (t.length !in 3..90) return false
+        val colon = t.indexOf(':')
+        if (colon in 3..32 && isAllUpperLetters(t.substring(0, colon))) return true
+        val lastSpace = t.lastIndexOf(' ')
+        if (lastSpace >= 2) {
+            if (t.substring(lastSpace + 1) in partyRoles) return true
+            val secondLast = t.lastIndexOf(' ', lastSpace - 1)
+            if (secondLast >= 0 && t.substring(secondLast + 1) in partyRoles) return true
+        }
+        return false
+    }
+
+    private fun isAllUpperLetters(t: String): Boolean {
+        if (t.isEmpty()) return false
+        for (c in t) {
+            if (c.isLetter() && !c.isUpperCase()) return false
+            if (!c.isLetter() && c != ' ' && c != '&' && c != '.' && c != '\'' && c != '-' && c != '/') return false
+        }
+        return true
+    }
+
+    /**
+     * P0-01 CONSERVATIVE hyphenation: a line ending in "-" joins the next
+     * line WITHOUT inserting or removing any character — the hyphen is always
+     * preserved exactly as the document shows it. A hyphen preceded by a
+     * space is a dash (joins with a space); a hyphen glued to a word is a
+     * compound/identifier ("GH-SC", "inter-pretation") and joins with no
+     * space. Genuine hyphens and identifiers are never rewritten.
+     */
     fun joinParagraphLines(lines: List<LayoutLine>): String {
         val sb = StringBuilder()
         for (line in lines) {
             val text = line.text.trimEnd()
             when {
                 sb.isEmpty() -> sb.append(text)
-                text.isNotEmpty() && sb.last() == '-' && text[0] in 'a'..'z' -> {
-                    sb.setLength(sb.length - 1)
+                sb.last() == '-' && text.isNotEmpty() -> {
+                    if (sb.length >= 2 && sb[sb.length - 2] == ' ') sb.append(' ')
                     sb.append(text)
                 }
                 else -> sb.append(' ').append(text)
@@ -388,34 +763,13 @@ object TextLayoutEngine {
         return sb.toString().trim()
     }
 
-    private fun classifyBlock(
-        lines: List<LayoutLine>,
-        text: String,
-        bodySize: Double,
-        pageHeight: Double
-    ): BlockKind {
-        if (isPageNumber(lines.first(), pageHeight)) return BlockKind.PAGE_NUMBER
-        if (isListItem(text)) return BlockKind.LIST_ITEM
-        if (lines.any { isHeading(it, bodySize) } && text.length <= 400) return BlockKind.HEADING
-        return BlockKind.PARAGRAPH
-    }
-
-    private fun isHeading(line: LayoutLine, bodySize: Double): Boolean =
+    /** Size-based heading signal (font size well above body). */
+    private fun isHeadingSize(line: LayoutLine, bodySize: Double): Boolean =
         line.fontSize >= bodySize * 1.25 && line.text.trim().length <= 200
 
-    internal fun isListItem(text: String): Boolean {
-        val t = text.trimStart()
-        if (t.isEmpty()) return false
-        if (t[0] in "•-–▪·⁣") return true
-        if (t.length >= 2 && t[0].isDigit() && (t[1] == '.' || t[1] == ')'))
-            return t.length <= 6 || t[2] == ' '
-        if (t.length >= 2 && t[0] in 'a'..'z' && (t[1] == '.' || t[1] == ')'))
-            return t.length <= 6 || t[2] == ' '
-        // parenthesized legal forms: "(a) …", "(1) …"
-        if (t.length >= 3 && t[0] == '(' && (t[1].isDigit() || t[1] in 'a'..'z') && t[2] == ')')
-            return t.length <= 7 || t[3] == ' '
-        return false
-    }
+    /** Backwards-compatible alias: a line/block starting an enumeration
+     * marker is a list item (P0-01 marker grammar). */
+    fun isListItem(text: String): Boolean = parseMarker(text) != null
 
     private fun isPageNumber(line: LayoutLine, pageHeight: Double): Boolean {
         val t = line.text.trim()

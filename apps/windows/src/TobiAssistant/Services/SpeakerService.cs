@@ -44,6 +44,30 @@ public sealed class SpeakerService : IDisposable
             .Select(v => v.VoiceInfo.Name)
             .ToList();
 
+    /// <summary>One installable voice with its VERIFIED gender metadata
+    /// (P0-05): System.Speech reports VoiceInfo.Gender for every voice, so
+    /// the Male/Female preference resolves to real voices, never guesses.</summary>
+    public sealed record VoiceOption(string Name, string Gender, string Age);
+
+    public IList<VoiceOption> AvailableVoiceOptions() =>
+        _synthesizer.GetInstalledVoices()
+            .Where(v => v.Enabled)
+            .Select(v => new VoiceOption(
+                v.VoiceInfo.Name,
+                v.VoiceInfo.Gender.ToString(),
+                v.VoiceInfo.Age.ToString()))
+            .ToList();
+
+    /// <summary>Counts of installed voices per gender, for honest UI labels
+    /// ("Male voice — not installed on this PC") instead of dead options.</summary>
+    public (int Male, int Female) GenderCounts()
+    {
+        var voices = _synthesizer.GetInstalledVoices().Where(v => v.Enabled).ToList();
+        return (
+            voices.Count(v => v.VoiceInfo.Gender == VoiceGender.Male),
+            voices.Count(v => v.VoiceInfo.Gender == VoiceGender.Female));
+    }
+
     public void ApplySettings(TobiSettings settings)
     {
         lock (_lock)
@@ -51,13 +75,23 @@ public sealed class SpeakerService : IDisposable
             _synthesizer.Rate = MapRate(settings.SpeechRate);
             try
             {
-                if (settings.VoiceName is null)
+                if (settings.VoiceName is not null)
                 {
-                    _synthesizer.SelectVoiceByHints(VoiceGender.NotSet, VoiceAge.NotSet);
+                    _synthesizer.SelectVoice(settings.VoiceName);
+                }
+                else if (settings.VoiceGender == VoiceGenderPreference.Male)
+                {
+                    // Verified metadata: Windows itself maps the hint to an
+                    // installed male voice (P0-05).
+                    _synthesizer.SelectVoiceByHints(VoiceGender.Male);
+                }
+                else if (settings.VoiceGender == VoiceGenderPreference.Female)
+                {
+                    _synthesizer.SelectVoiceByHints(VoiceGender.Female);
                 }
                 else
                 {
-                    _synthesizer.SelectVoice(settings.VoiceName);
+                    _synthesizer.SelectVoiceByHints(VoiceGender.NotSet, VoiceAge.NotSet);
                 }
             }
             catch { /* unknown voice: keep the current one */ }

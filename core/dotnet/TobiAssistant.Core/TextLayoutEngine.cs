@@ -77,7 +77,7 @@ public static class TextLayoutEngine
         // 4. blocks: paragraphs, headings, list items, page numbers
         var bodySize = BodyFontSize(lines);
         var spacing = MedianLineSpacing(lines);
-        var blocks = BuildBlocks(lines, bodySize, spacing, pageHeight);
+        var blocks = BuildBlocks(lines, bodySize, spacing, pageWidth, pageHeight);
 
         // 5. raw text: line-faithful
         var raw = new StringBuilder();
@@ -375,20 +375,246 @@ public static class TextLayoutEngine
         return bestJump >= 1.6 ? bestMid : 1.0;
     }
 
+    // ---------------------------------------------------------------- markers
+
+    /// <summary>Enumeration marker styles recognized at line start (P0-01).</summary>
+    public enum MarkerStyle : byte
+    {
+        Bullet, Numbered, MultiLevel, ParenLabel, Alphabetic, Roman
+    }
+
+    /// <summary>A line-leading enumeration marker, parsed BEFORE paragraph
+    /// grouping so numbered clauses are never merged into the preceding
+    /// paragraph: "1.", "12.", "10(a)(i)", "2.1", "a.", "(a)", "(iii)".</summary>
+    public sealed record LineMarker(string Token, MarkerStyle Style);
+
+    /// <summary>Abbreviation initials that must NEVER be treated as alphabetic
+    /// clause markers ("s. 5 (1)" is a citation, not clause "s.").</summary>
+    private static readonly HashSet<string> ExcludedAlphaMarkers = new(StringComparer.Ordinal)
+    { "s", "no", "fig", "vs" };
+
+    /// <summary>Parses an enumeration marker from the start of a line, or null
+    /// when the line does not start one. Twin rule set with the Kotlin engine;
+    /// every branch requires a space (or end of line) after the marker.</summary>
+    public static LineMarker? ParseMarker(string lineText)
+    {
+        if (string.IsNullOrEmpty(lineText)) return null;
+        // leading indentation is allowed (hanging-indent styles), max 8 spaces
+        var start = 0;
+        while (start < lineText.Length && start < 8 && lineText[start] == ' ') start++;
+        var t = lineText[start..];
+        if (t.Length == 0) return null;
+
+        // ---- bullets: "• ", "- " (a space or end must follow the glyph)
+        if (t[0] is '•' or '-' or '–' or '▪' or '·' or '\u25AA' or '\u2023' or '\u2043')
+            return t.Length == 1 || t[1] == ' '
+                ? new LineMarker(t[0].ToString(), MarkerStyle.Bullet)
+                : null;
+
+        // ---- parenthesized labels: "(a)", "(12)", "(iii)", "(1a)"
+        if (t[0] == '(')
+        {
+            var close = t.IndexOf(')');
+            if (close is >= 2 and <= 5 && IsSimpleLabel(t[1..close]) &&
+                FollowedBySpaceOrEnd(t, close + 1))
+                return new LineMarker(t[..(close + 1)], MarkerStyle.ParenLabel);
+            return null;
+        }
+
+        // ---- numeric family: "1.", "12)", "2.1", "1.2.3", "10(a)(i)"
+        var digits = CountAsciiDigits(t, 0);
+        if (digits is >= 1 and <= 4)
+        {
+            // simple: "12." / "12)"
+            if (digits + 1 < t.Length && (t[digits] == '.' || t[digits] == ')') &&
+                t[digits + 1] == ' ' && ClauseStartFollow(t, digits + 2))
+                return new LineMarker(t[..(digits + 1)], MarkerStyle.Numbered);
+            if (digits + 1 == t.Length && (t[digits] == '.' || t[digits] == ')'))
+                return new LineMarker(t, MarkerStyle.Numbered);
+
+            // multi-level: "2.1", "1.2.3" — 2..4 numeric levels
+            if (digits + 2 < t.Length && t[digits] == '.' && char.IsAsciiDigit(t[digits + 1]))
+            {
+                var levels = 1;
+                var i = digits;
+                while (i + 1 < t.Length && t[i] == '.' && char.IsAsciiDigit(t[i + 1]))
+                {
+                    levels++;
+                    i += 1 + CountAsciiDigits(t, i + 1);
+                }
+                if (levels is >= 2 and <= 4 && FollowedBySpaceOrEnd(t, i) && ClauseStartFollow(t, i))
+                    return new LineMarker(t[..i], MarkerStyle.MultiLevel);
+            }
+
+            // nested paren groups: "12(a)", "5(1)(i)" — 1..3 groups
+            if (digits + 1 < t.Length && t[digits] == '(')
+            {
+                var end = digits;
+                var groups = 0;
+                while (end < t.Length && t[end] == '(' && groups < 3)
+                {
+                    var close = t.IndexOf(')', end);
+                    if (close < 0 || close - end is < 2 or > 5 || !IsSimpleLabel(t[(end + 1)..close])) break;
+                    groups++;
+                    end = close + 1;
+                }
+                if (groups >= 1 && FollowedBySpaceOrEnd(t, end) && ClauseStartFollow(t, end))
+                    return new LineMarker(t[..end], MarkerStyle.MultiLevel);
+            }
+            return null;
+        }
+
+        // ---- alphabetic: "a.", "bb)" — 1..2 lowercase letters (roman
+        // single/double letters pass through here too: "i.", "iv.")
+        var letters = CountAsciiLower(t, 0);
+        if (letters is >= 1 and <= 2 && letters + 1 <= t.Length &&
+            (t[letters] == '.' || t[letters] == ')'))
+        {
+            if (FollowedBySpaceOrEnd(t, letters + 1))
+            {
+                var word = t[..letters];
+                if (!ExcludedAlphaMarkers.Contains(word))
+                    return new LineMarker(t[..(letters + 1)], MarkerStyle.Alphabetic);
+            }
+        }
+
+        // ---- roman numerals, 3..4 chars (1..2 are covered above): "iii.", "xiv)"
+        var roman = CountRomanChars(t);
+        if (roman is >= 3 and <= 4 && roman < t.Length && (t[roman] == '.' || t[roman] == ')') &&
+            IsValidRoman(t[..roman]) && FollowedBySpaceOrEnd(t, roman + 1))
+            return new LineMarker(t[..(roman + 1)], MarkerStyle.Roman);
+
+        return null;
+    }
+
+    private static bool FollowedBySpaceOrEnd(string t, int index) =>
+        index >= t.Length || t[index] == ' ' || t[index] == '\t';
+
+    /// <summary>Numbered clause text conventionally starts with a capital, a
+    /// digit, an opening bracket or a quote; "12.5 per cent" and "5(1) of the
+    /// Act" (wrapped citations) start lowercase and are rejected.</summary>
+    private static bool ClauseStartFollow(string t, int index)
+    {
+        while (index < t.Length && t[index] == ' ') index++;
+        if (index >= t.Length) return true;
+        var c = t[index];
+        return char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) ||
+               c is '(' or '"' or '\u201C' or '[';
+    }
+
+    private static int CountAsciiDigits(string t, int from)
+    {
+        var n = 0;
+        for (var i = from; i < t.Length && char.IsAsciiDigit(t[i]); i++) n++;
+        return n;
+    }
+
+    private static int CountAsciiLower(string t, int from)
+    {
+        var n = 0;
+        for (var i = from; i < t.Length && t[i] is >= 'a' and <= 'z'; i++) n++;
+        return n;
+    }
+
+    private static int CountRomanChars(string t)
+    {
+        var n = 0;
+        for (var i = 0; i < t.Length && "ivxlcdmIVXLCDM".IndexOf(t[i]) >= 0; i++) n++;
+        return n;
+    }
+
+    /// <summary>Letters/digits, 1..4 chars, letter case uniform — "(a)", "(12)",
+    /// "(iii)", "(1a)".</summary>
+    private static bool IsSimpleLabel(string inner)
+    {
+        if (inner.Length is < 1 or > 4) return false;
+        var hasUpper = false;
+        var hasLower = false;
+        foreach (var c in inner)
+        {
+            if (char.IsAsciiDigit(c)) continue;
+            if (c is >= 'a' and <= 'z') hasLower = true;
+            else if (c is >= 'A' and <= 'Z') hasUpper = true;
+            else return false;
+        }
+        return !(hasUpper && hasLower);
+    }
+
+    /// <summary>Valid subtractive roman numeral, 1..4 symbols, one case.
+    /// "iii" ✓, "xiv" ✓, "mix" ✗, "ivx" ✗. 3-4 symbol numerals are outline
+    /// enumerators (i..lxxxix) — c/d/m sequences are words, not clauses.</summary>
+    private static bool IsValidRoman(string s)
+    {
+        if (s.Length is < 1 or > 4) return false;
+        var lower = true;
+        var upper = true;
+        foreach (var c in s)
+        {
+            if (c is >= 'a' and <= 'z') upper = false;
+            else if (c is >= 'A' and <= 'Z') lower = false;
+            else return false;
+        }
+        if (!lower && !upper) return false;
+        if (s.Length >= 3)
+        {
+            // long enumerators use only i, v, x, l — "mix", "dim", "cid" die here
+            foreach (var c in s.ToLowerInvariant())
+                if (c is not ('i' or 'v' or 'x' or 'l')) return false;
+        }
+        var values = new int[s.Length];
+        for (var i = 0; i < s.Length; i++)
+        {
+            values[i] = char.ToLowerInvariant(s[i]) switch
+            {
+                'i' => 1, 'v' => 5, 'x' => 10, 'l' => 50, 'c' => 100, 'd' => 500, _ => 1000
+            };
+        }
+        var sum = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            var next = i + 1 < values.Length ? values[i + 1] : 0;
+            if (next > values[i])
+            {
+                var v = values[i];
+                if (!(v == 1 && (next == 5 || next == 10) ||
+                      v == 10 && (next == 50 || next == 100) ||
+                      v == 50 && next == 500 ||
+                      v == 100 && next == 1000)) return false;
+                if (i + 2 < values.Length) return false; // pair must end the numeral
+                sum += next - v;
+                i++;
+            }
+            else
+            {
+                sum += values[i];
+            }
+        }
+        return sum > 0;
+    }
+
     // ---------------------------------------------------------------- blocks
 
-    internal static List<LayoutBlock> BuildBlocks(
-        List<LayoutLine> orderedLines, double bodySize, double spacing, double pageHeight)
+    private enum SpecialBlock : byte { None, Centered, PartyRow }
+
+    /// <summary>
+    /// P0-01 block grouping. Decisions are made from PAGE GEOMETRY (marker
+    /// text, X alignment, centering, font size) first; the vertical-gap rule
+    /// is the LAST signal, not the primary one. Numbered clauses are
+    /// recognized BEFORE paragraph grouping, so they are never merged into a
+    /// preceding paragraph, and hanging-indent continuation lines stay inside
+    /// their clause instead of being split off as new paragraphs.
+    /// </summary>
+    public static List<LayoutBlock> BuildBlocks(
+        List<LayoutLine> orderedLines, double bodySize, double spacing,
+        double pageWidth, double pageHeight)
     {
         var blocks = new List<LayoutBlock>();
         var paragraph = new List<LayoutLine>();
-        var flowLeft = orderedLines.Count > 0 ? orderedLines.Min(l => l.X) : 0;
-        // Adaptive paragraph detection: a line starts a new paragraph when
-        // the vertical gap JUMPS relative to the previous line-to-line gap
-        // (typeset paragraphs separate with extra leading), when it is
-        // first-line indented, or when the font size signals a heading. A
-        // fixed multiple of the page median fails on documents that mix
-        // wrapped lines with paragraph gaps of the same order.
+        var openIsItem = false;               // block was started by a marker
+        var openSpecial = SpecialBlock.None;  // centered / party-row block
+        var openKind = BlockKind.Paragraph;   // kind decided when the block starts
+        var blockLeft = 0.0;                  // X of the block's first line
+        var openEndedSentence = false;        // last line of the open block ends a sentence
         double? previousGap = null;
 
         void Flush()
@@ -397,15 +623,32 @@ public static class TextLayoutEngine
             var text = JoinParagraphLines(paragraph);
             if (!string.IsNullOrWhiteSpace(text))
             {
-                var kind = ClassifyBlock(paragraph, text, bodySize, pageHeight);
+                var kind = openIsItem ? BlockKind.ListItem : openKind;
                 blocks.Add(new LayoutBlock(kind, text, orderedLines.IndexOf(paragraph[0])));
             }
             paragraph = new List<LayoutLine>();
+            openIsItem = false;
+            openSpecial = SpecialBlock.None;
+            openKind = BlockKind.Paragraph;
+            openEndedSentence = false;
+        }
+
+        void StartBlock(LayoutLine line, bool isItem, BlockKind kind, SpecialBlock special)
+        {
+            Flush();
+            paragraph.Add(line);
+            openIsItem = isItem;
+            openKind = kind;
+            openSpecial = special;
+            blockLeft = line.X;
+            openEndedSentence = EndsSentence(line.Text);
         }
 
         LayoutLine? previous = null;
         foreach (var line in orderedLines)
         {
+            var gap = previous != null ? line.Top - previous.Top : (double?)null;
+
             if (IsPageNumber(line, pageHeight))
             {
                 Flush();
@@ -415,26 +658,195 @@ public static class TextLayoutEngine
                 continue;
             }
 
-            if (previous != null && previous.Kind != LineKind.PageNumber)
+            // ---- 1. numbered/alphabetic/roman clauses BEFORE grouping (P0-01)
+            var marker = ParseMarker(line.Text);
+            if (marker != null && MarkerStartAllowed(previous, openEndedSentence, openSpecial, openKind))
             {
-                var gap = line.Top - previous.Top;
-                var indent = line.X - flowLeft;
-                var previousIndent = previous.X - flowLeft;
-                var startsNew =
-                    (previousGap != null && gap > previousGap.Value * 1.4 && gap > bodySize * 1.2) ||
-                    (indent > bodySize * 0.6 && previousIndent <= bodySize * 0.3) ||
-                    IsHeading(line, bodySize) != IsHeading(previous, bodySize);
-                if (startsNew) Flush();
+                StartBlock(line, isItem: true, BlockKind.ListItem, SpecialBlock.None);
+                previous = line;
                 previousGap = gap;
+                continue;
             }
 
-            paragraph.Add(line);
+            // hanging-indent continuation of the OPEN clause: decided BEFORE
+            // the centering heuristic — a wide continuation line can look
+            // "centered" by coincidence, but a line at the clause's content
+            // column is by definition a continuation, never a new block.
+            var hangingContinuation = openIsItem && marker == null &&
+                line.X >= blockLeft + bodySize * 0.25 &&
+                line.X <= blockLeft + bodySize * 6.5;
+
+            // ---- 2. centered headings / document titles and party rows
+            var centered = !hangingContinuation && IsCenteredLine(line, pageWidth);
+            var party = !centered && !hangingContinuation && IsPartyRow(line.Text);
+            if (centered || party)
+            {
+                // consecutive TIGHTLY spaced centered lines form ONE title
+                // block; a large vertical break (e.g. "BETWEEN" after the
+                // court header) starts a new centered block
+                if (centered && openSpecial == SpecialBlock.Centered && paragraph.Count > 0 &&
+                    gap != null && gap <= bodySize * 3.5)
+                {
+                    paragraph.Add(line);
+                    openEndedSentence = EndsSentence(line.Text);
+                }
+                else
+                {
+                    var kind = centered && LooksLikeTitle(line, bodySize)
+                        ? BlockKind.Heading
+                        : BlockKind.Paragraph;
+                    StartBlock(line, isItem: false, kind,
+                        centered ? SpecialBlock.Centered : SpecialBlock.PartyRow);
+                }
+                previous = line;
+                previousGap = gap;
+                continue;
+            }
+
+            // ---- 3. an open centered/party block never absorbs body text
+            if (paragraph.Count > 0 && openSpecial != SpecialBlock.None)
+                StartBlock(line, isItem: false, FreshKind(line, bodySize), SpecialBlock.None);
+            else if (paragraph.Count == 0)
+                StartBlock(line, isItem: false, FreshKind(line, bodySize), SpecialBlock.None);
+            else
+            {
+                // ---- 4. continuation decision for the open block
+                var sameLeft = previous != null && Math.Abs(line.X - previous.X) <= bodySize * 0.35;
+                var sizeChange = IsHeadingSize(line, bodySize) != IsHeadingSize(previous!, bodySize);
+                var firstLineIndent = previous != null && line.X > previous.X + bodySize * 0.5;
+                var gapJump = gap != null && previousGap != null &&
+                    gap > previousGap * 1.4 && gap > bodySize * 1.2;
+
+                if (sizeChange)
+                    StartBlock(line, isItem: false, FreshKind(line, bodySize), SpecialBlock.None);
+                else if (firstLineIndent && !hangingContinuation)
+                    StartBlock(line, isItem: false, BlockKind.Paragraph, SpecialBlock.None);
+                else if (gapJump && !hangingContinuation)
+                    StartBlock(line, isItem: false, BlockKind.Paragraph, SpecialBlock.None);
+                else
+                {
+                    paragraph.Add(line);
+                    openEndedSentence = EndsSentence(line.Text);
+                }
+            }
+
             previous = line;
+            previousGap = gap;
         }
         Flush();
         return blocks;
     }
 
+    /// <summary>Kind for a block that starts on this line: oversized font or a
+    /// short predominantly-uppercase line ("AFFIDAVIT OF KOFI MENSAH") is a
+    /// heading; everything else is a paragraph.</summary>
+    private static BlockKind FreshKind(LayoutLine line, double bodySize) =>
+        IsHeadingSize(line, bodySize) || IsMostlyUpper(line.Text) && line.Text.Trim().Length <= 80
+            ? BlockKind.Heading
+            : BlockKind.Paragraph;
+
+    /// <summary>A marker line starts a new clause only when the previous line
+    /// plausibly ENDS something: a sentence/clause, a heading or title (which
+    /// carry no trailing punctuation), a party row, or another clause (inside
+    /// a numbered region the next number is almost surely a new clause, even
+    /// when the previous clause wrapped mid-sentence). Wrapped citations like
+    /// "…under section / 5(1) of the Act" or "12.5 per cent" stay
+    /// continuations: their lowercase follow-up fails the marker grammar
+    /// before this guard is even consulted (P0-01).</summary>
+    private static bool MarkerStartAllowed(
+        LayoutLine? previous, bool openEndedSentence, SpecialBlock openSpecial, BlockKind openKind)
+    {
+        if (previous == null || previous.Kind == LineKind.PageNumber) return true;
+        return openEndedSentence || openSpecial != SpecialBlock.None ||
+               openKind == BlockKind.Heading || openKind == BlockKind.ListItem;
+    }
+
+    /// <summary>Line text ends a sentence/clause (., :, ;, !, ?, ), quotes) or
+    /// a lone uppercase role — continuations after these may host markers.</summary>
+    private static bool EndsSentence(string text)
+    {
+        var t = text.TrimEnd();
+        if (t.Length == 0) return false;
+        var last = t[^1];
+        return last is '.' or ':' or ';' or '!' or '?' or ')' or '"' or '\u201D';
+    }
+
+    /// <summary>Geometric centering: left and right margins roughly equal and
+    /// the line does not span the page (P0-01 alignment rule).</summary>
+    internal static bool IsCenteredLine(LayoutLine line, double pageWidth)
+    {
+        if (pageWidth <= 0 || line.Width <= 0) return false;
+        if (line.Width > pageWidth * 0.8) return false;
+        var leftMargin = line.X;
+        var rightMargin = pageWidth - (line.X + line.Width);
+        return Math.Abs(leftMargin - rightMargin) <= Math.Max(6.0, pageWidth * 0.025);
+    }
+
+    /// <summary>Centered line that reads as a title/heading: larger than body
+    /// or predominantly uppercase ("IN THE HIGH COURT OF GHANA").</summary>
+    private static bool LooksLikeTitle(LayoutLine line, double bodySize) =>
+        line.FontSize >= bodySize * 1.05 || IsMostlyUpper(line.Text);
+
+    private static bool IsMostlyUpper(string text)
+    {
+        var letters = 0;
+        var upper = 0;
+        foreach (var c in text)
+        {
+            if (!char.IsLetter(c)) continue;
+            letters++;
+            if (char.IsUpper(c)) upper++;
+        }
+        return letters >= 4 && upper * 10 >= letters * 7;
+    }
+
+    /// <summary>Party identification rows (P0-01): "PLAINTIFF: Kofi Mensah"
+    /// or "KOFI MENSAH                PLAINTIFF". Never merged into body.</summary>
+    internal static bool IsPartyRow(string text)
+    {
+        var t = text.Trim();
+        if (t.Length is < 3 or > 90) return false;
+        // "LABEL: value" form
+        var colon = t.IndexOf(':');
+        if (colon is >= 3 and <= 32 && IsAllUpperLetters(t[..colon])) return true;
+        // "Name  ROLE" form — ends with a party role word (or two words)
+        var lastSpace = t.LastIndexOf(' ');
+        if (lastSpace >= 2)
+        {
+            if (PartyRoles.Contains(t[(lastSpace + 1)..])) return true;
+            var secondLast = t.LastIndexOf(' ', lastSpace - 1);
+            if (secondLast >= 0 && PartyRoles.Contains(t[(secondLast + 1)..])) return true;
+        }
+        return false;
+    }
+
+    private static bool IsAllUpperLetters(string t)
+    {
+        if (t.Length == 0) return false;
+        foreach (var c in t)
+        {
+            if (char.IsLetter(c) && !char.IsUpper(c)) return false;
+            if (!char.IsLetter(c) && c is not (' ' or '&' or '.' or '\'' or '-' or '/')) return false;
+        }
+        return true;
+    }
+
+    private static readonly HashSet<string> PartyRoles = new(StringComparer.Ordinal)
+    {
+        "PLAINTIFF", "DEFENDANT", "RESPONDENT", "PETITIONER", "APPELLANT",
+        "ACCUSED", "APPLICANT", "WITNESS", "EXHIBITOR", "GUARANTOR", "SURETY",
+        "LESSOR", "LESSEE", "VENDOR", "PURCHASER", "INSOLVENT", "DECEASED",
+        "INTERESTED PARTY", "JUDGMENT CREDITOR", "JUDGMENT DEBTOR"
+    };
+
+    /// <summary>
+    /// P0-01 CONSERVATIVE hyphenation: a line ending in "-" joins the next
+    /// line WITHOUT inserting or removing any character — the hyphen is
+    /// always preserved exactly as the document shows it. A hyphen preceded
+    /// by a space is a dash (joins with a space); a hyphen glued to a word is
+    /// a compound/identifier ("GH-SC", "inter-pretation") and joins with no
+    /// space. Genuine hyphens and identifiers are never rewritten.
+    /// </summary>
     public static string JoinParagraphLines(List<LayoutLine> lines)
     {
         var sb = new StringBuilder();
@@ -445,10 +857,10 @@ public static class TextLayoutEngine
             {
                 sb.Append(text);
             }
-            else if (text.Length > 0 && sb[^1] == '-' && text[0] is >= 'a' and <= 'z')
+            else if (sb[^1] == '-' && text.Length > 0)
             {
-                // de-hyphenate typeset word breaks (restores the real content)
-                sb.Length -= 1;
+                // dash vs glued compound — never remove the hyphen
+                if (sb.Length >= 2 && sb[^2] == ' ') sb.Append(' ');
                 sb.Append(text);
             }
             else
@@ -459,30 +871,13 @@ public static class TextLayoutEngine
         return sb.ToString().Trim();
     }
 
-    private static BlockKind ClassifyBlock(List<LayoutLine> lines, string text, double bodySize, double pageHeight)
-    {
-        if (IsPageNumber(lines[0], pageHeight)) return BlockKind.PageNumber;
-        if (IsListItem(text)) return BlockKind.ListItem;
-        if (lines.Any(l => IsHeading(l, bodySize)) && text.Length <= 400) return BlockKind.Heading;
-        return BlockKind.Paragraph;
-    }
-
-    private static bool IsHeading(LayoutLine line, double bodySize) =>
+    /// <summary>Size-based heading signal (font size well above body).</summary>
+    private static bool IsHeadingSize(LayoutLine line, double bodySize) =>
         line.FontSize >= bodySize * 1.25 && line.Text.Trim().Length <= 200;
 
-    internal static bool IsListItem(string text)
-    {
-        var t = text.TrimStart();
-        if (t.Length == 0) return false;
-        if (t[0] is '•' or '-' or '–' or '▪' or '·' or '\u25AA' or '\u2023') return true;
-        if (t.Length >= 2 && char.IsAsciiDigit(t[0]) && (t[1] == '.' || t[1] == ')')) return t.Length <= 6 || t[2] == ' ';
-        if (t.Length >= 2 && t[0] is >= 'a' and <= 'z' && (t[1] == '.' || t[1] == ')')) return t.Length <= 6 || t[2] == ' ';
-        // parenthesized legal forms: "(a) …", "(1) …"
-        if (t.Length >= 3 && t[0] == '(' &&
-            (char.IsAsciiDigit(t[1]) || t[1] is >= 'a' and <= 'z') && t[2] == ')')
-            return t.Length <= 7 || t[3] == ' ';
-        return false;
-    }
+    /// <summary>Backwards-compatible alias: a line/block starting an
+    /// enumeration marker is a list item (P0-01 marker grammar).</summary>
+    internal static bool IsListItem(string text) => ParseMarker(text) != null;
 
     private static bool IsPageNumber(LayoutLine line, double pageHeight)
     {

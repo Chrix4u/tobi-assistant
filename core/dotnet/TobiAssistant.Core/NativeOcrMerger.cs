@@ -53,4 +53,28 @@ public static class NativeOcrMerger
         imageTextLines.Count == 0
             ? nativeText
             : nativeText + "\n\n" + string.Join("\n", imageTextLines);
+
+    /// <summary>
+    /// P0-03 box-aware variant: keeps the OCR lines NOT already present in
+    /// the native text together WITH their pixel boxes, so the image-only
+    /// content can be encoded into the page's reading blocks instead of
+    /// being invisible to the reader. Same filters as ExtractImageText.
+    /// </summary>
+    public static List<OcrLine> ExtractImageLines(string nativeText, IEnumerable<OcrLine> ocrLines)
+    {
+        var nativeBlob = NormalizeForCompare(nativeText);
+        var seen = new HashSet<string>();
+        var result = new List<OcrLine>();
+        foreach (var line in ocrLines)
+        {
+            var trimmed = (line.Text ?? string.Empty).Trim();
+            if (trimmed.Length == 0) continue;
+            var norm = NormalizeForCompare(trimmed);
+            if (norm.Length < 3) continue;              // too short to trust as image text
+            if (nativeBlob.Contains(norm)) continue;    // already in the native text
+            if (!seen.Add(norm)) continue;              // duplicate OCR line
+            result.Add(line with { Text = trimmed });
+        }
+        return result;
+    }
 }
