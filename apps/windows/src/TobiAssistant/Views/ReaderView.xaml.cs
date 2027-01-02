@@ -825,10 +825,16 @@ public partial class ReaderView : UserControl
     {
         var menu = new ContextMenu
         {
-            FontSize = 18
+            FontSize = (double)FindResource("Tobi.BaseFontSize")      // follows the Font scale setting
         };
         // P1-01: secondary actions live here (accessible overflow menu) so
         // the toolbar keeps the view-mode switch visible at all times.
+        // UI correction 3: the visible way into distraction-free reading (Ctrl+Shift+D is the shortcut).
+        var distractionFree = new MenuItem { Header = "Distraction-free _reading" };
+        System.Windows.Automation.AutomationProperties.SetHelpText(distractionFree,
+            "Hide the toolbar, search and view controls; only the text, the play button and Stop remain. " +
+            "Press Escape or Control Shift D to leave.");
+        distractionFree.Click += (s, args) => SetDistractionFree(true, announce: true);
         var addBookmark = new MenuItem { Header = "Add _bookmark at reading position" };
         addBookmark.Click += AddBookmark_Click;
         var bookmarkList = new MenuItem { Header = "Show _bookmark list" };
@@ -849,6 +855,8 @@ public partial class ReaderView : UserControl
         exportPdf.Click += ExportPdf_Click;
         var share = new MenuItem { Header = "_Share (reveal in Explorer)" };
         share.Click += Share_Click;
+        menu.Items.Add(distractionFree);
+        menu.Items.Add(new Separator());
         menu.Items.Add(addBookmark);
         menu.Items.Add(bookmarkList);
         menu.Items.Add(new Separator());

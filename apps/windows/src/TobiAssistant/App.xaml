@@ -262,7 +262,11 @@
                                     </VisualState>
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
-                            <ScrollViewer x:Name="PART_ContentElement"
+                            <!-- PART_ContentHost is the part a WPF TextBox displays its text through
+                                 (TextBoxBase puts the text view into it). The earlier name
+                                 "PART_ContentElement" is not a TextBox part: the chosen date was stored
+                                 but never drawn — the field looked empty (seen in the typed-date render). -->
+                            <ScrollViewer x:Name="PART_ContentHost"
                                           BorderThickness="0" Padding="{TemplateBinding Padding}"
                                           HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"

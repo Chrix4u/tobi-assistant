@@ -240,6 +240,95 @@ speaks notifications from other apps — public content only, never Tobi's own.
 Typing feedback, if you switch it on, speaks a letter or word and then forgets
 it.
 
+## New in 0.3.0 — Windows interface corrections (test candidate)
+
+These changes were found by rendering the real WPF windows on a Windows 11
+machine (see `docs/WINDOWS-UI-CORRECTIONS.md`). They have **not** been tried
+interactively with a keyboard, mouse or screen reader yet.
+
+### Documents: reading-date filters
+
+- **Reading dates…** (at the end of the filter row) shows or hides three
+  date ranges: *Imported from*, *Last opened from* and
+  *Read on from*. They occupy their own row under the type/status/sort filters,
+  and each complete range (label, both dates) moves to the next line as a
+  whole when the window is narrow — a label is never separated from its
+  dates.
+- Each date field is a standard Windows date picker: type a date in your
+  short date format (the field's help text tells you the format) or Tab to
+  the **Show calendar** button and press it to pick a date. Dates and the
+  "Select a date" placeholder never wrap; the calendar button is the full
+  height of the field at its right edge.
+- **Both end dates are inclusive:** "Read on from 2 Jan to 2 Jan" shows
+  documents read on 2 January, including one read at 23:59.
+- A range whose second date is before its first is **never applied
+  silently**: both fields get a red border marked "Invalid date range", the
+  message "Read on dates: The “to” date (2 Jan 2027) is before the “from”
+  date (10 Jan 2027)." is announced, and the list keeps its previous content
+  until the range is corrected or **Clear filters** is used.
+
+### Collapsible navigation (left side of the window)
+
+- The **Navigation** button at the left of the status bar, or **Ctrl+B**,
+  cycles three states: *expanded* (full labels), *compact* (a narrow rail
+  with short labels) and *hidden*. **Ctrl+Shift+B** expands the navigation
+  again from any state.
+- The content area takes the released width at once. The state you leave it
+  in is remembered for the next start.
+- Each change is spoken ("Navigation expanded.", "Navigation compact.",
+  "Navigation hidden. Press Control B to show it again.") and the button's
+  status reads the current state for screen readers.
+- Hidden navigation cannot trap the keyboard: the navigation buttons are
+  removed from the Tab order and focus moves to the page content.
+
+### Reader: collapsible controls and distraction-free reading
+
+- **Playback panel** (follow reading, return to position, sentence,
+  paragraph and page buttons, speed): collapse or expand it with the
+  **Hide playback controls** / **Show playback controls** button at the
+  right of the playback bar or with **Ctrl+Shift+P**. A compact **Play/Pause**, **Stop**, position text and
+  the expand button always remain.
+- **Original view page and zoom controls**: the **Hide page controls** /
+  **Show page controls** button at the right of the Original view's bottom
+  bar, or **Ctrl+Shift+O**, collapses or expands the previous/next page and
+  zoom buttons. The page label stays visible.
+- **Distraction-free reading** (**More → Distraction-free reading** in the
+  toolbar, or **Ctrl+Shift+D**) hides the toolbar, search and view controls
+  and leaves only the text with play/pause, stop and an **Exit
+  distraction-free** button. **Esc** leaves it.
+- Collapsing any panel, or entering distraction-free mode, never stops
+  speech, moves the reading position or clears the highlighted sentence.
+  The collapsed/expanded state of both panels is remembered.
+
+### Reader: the Original view follows the reading
+
+- With **Follow reading** switched on, the Original view always shows the
+  page that is being read. When reading moves to page 2, the original of
+  page 2 appears; the page label reads "Original view: Page 2 of 2".
+- Browsing with **Previous page** / **Next page** in the Original view is
+  *your* browsing: the view stays on the page you
+  chose, the label says "Viewing page 1 of 2 — reading is on page 2", and a
+  **Return to reading page** button appears. Reading that comes back to the
+  page you are looking at resumes following automatically; switching Follow
+  reading off and on also returns to the reading page.
+- Until you zoom yourself, each page opens **fitted to the width of the
+  view** instead of at its raw size behind a horizontal scrollbar. **Fit
+  page** returns to that behaviour after zooming.
+
+### Small windows and high display scaling
+
+- The window can now be as small as 940 × 480, so it fits a 1080p display at
+  200 % scaling (about 960 × 540 of usable space) where the status bar with
+  the talk button previously fell off the screen.
+- On a short window the Documents page keeps one full document row in the
+  list and the whole page scrolls; whatever you move the keyboard focus to
+  is brought into view. For a longer list press **Ctrl+B** (narrower
+  navigation) or **Hide reading dates**.
+- In the reader, collapsing the playback panel (**Ctrl+Shift+P**) keeps at
+  least 200 pixels of text visible at the minimum window size.
+- The **Font scale** setting (Settings → Appearance) is now applied to the
+  whole interface at once; previously it was saved but never used.
+
 ## New in 0.1.3
 
 - **Court documents reconstruct accurately.** Numbered clauses ("1.",

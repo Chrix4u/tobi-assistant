@@ -206,11 +206,44 @@ are marked accordingly.
 
 ## Document formats and access notes (TA-008 / TA-011)
 
-35. **Office and EPUB reading is text-only.** DOCX, XLSX, PPTX, HTML, EPUB
+37. **Office and EPUB reading is text-only.** DOCX, XLSX, PPTX, HTML, EPUB
     and TXT are read with their structure (headings, list items, table rows);
     legacy `.doc/.xls/.ppt`, comments, footnotes, text boxes and images inside
     Office files, and DRM-protected EPUBs are not read. See
     `docs/FORMATS-AND-ACCESS.md`.
-36. **The magnifier is Android-only** and has no freeze-frame; Windows users
+38. **The magnifier is Android-only** and has no freeze-frame; Windows users
     should use the built-in Windows Magnifier.
-37. **No Education Edition and no Ghanaian language packs** yet (TA-011).
+39. **No Education Edition and no Ghanaian language packs** yet (TA-011).
+
+## Windows interface notes (UI corrections in 0.3.0)
+
+40. **The Windows interface corrections were verified by offscreen renders,
+    not in an interactive session.** The regression harness lays out the real
+    WPF windows on a GitHub-hosted Windows 11 runner (build 26100) and renders
+    them with the software renderer: no window is shown, there is no audio
+    device, and nothing is clicked with a mouse or a keyboard. It proves
+    layout, sizes, visibility, accessible names and the state logic at
+    several window sizes, font scales, a 200 % pixel density and the
+    dark/high-contrast themes; it does **not** prove how the controls feel
+    with Narrator, NVDA or JAWS, how a real GPU driver rasterises them, or
+    how a high-contrast *system* theme (Windows' own colours) interacts with
+    the app's high-contrast theme. `docs/WINDOWS-UI-CORRECTIONS.md` lists the
+    exact checks and renders.
+41. **Display scaling was tested as layout, not on a scaled display.** The
+    harness renders the 1280 × 860 layout at 200 % pixel density and at
+    150 % / 200 % font scale; it cannot observe a real monitor's DPI
+    negotiation, per-monitor DPI changes when a window is dragged between
+    screens, or Windows' text-scaling setting.
+42. **Speech was never started inside the render harness.** The checks that
+    "collapsing a panel does not change speech playback" compare the speaker
+    state before and after (not reading, not paused) — the real behaviour
+    during audible reading must be confirmed on a PC with speakers (row W21
+    in `docs/SCREEN-READER-EVALUATION.md` §10).
+43. **The reading-position fix is covered by the page-follow policy tests
+    and by the harness (voice command "go to page two" moves the reading
+    position and the Original view follows), but not by listening to a
+    spoken page transition**; the sentence-start callback that moves the view
+    was exercised through that command, not through live synthesis.
+44. **At the minimum window size (940 × 480) the Documents page scrolls as a
+    whole** when the reading dates are shown; the list keeps one full row.
+    Hiding the dates or narrowing the navigation gives the list more room.

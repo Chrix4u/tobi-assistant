@@ -224,7 +224,10 @@ public partial class DocumentsView : UserControl
         double chrome = 0;
         for (var i = 0; i < rows.Count; i++)
             if (i != ListRow) chrome += rows[i].ActualHeight;          // row heights include the row's margins
-        var available = PageScroll.ViewportHeight - chrome;
+        // The scroller's own arranged height, not its ViewportHeight: that property is still 0 when the
+        // first size events fire, which left the list at its minimum while the page had room (seen in
+        // the 150 % font render). The scroller fills the view, so this is the height to share out.
+        var available = PageScroll.ActualHeight - chrome;
         DocumentList.MaxHeight = double.IsNaN(available) || double.IsInfinity(available)
             ? double.PositiveInfinity
             : Math.Max(rows[ListRow].MinHeight, available);

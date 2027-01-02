@@ -258,3 +258,23 @@ cap, 10 s duplicate window) and `WindowList` (ordered open-windows list with a c
 | R18 | Android: swipe down then up once, wait 6 s, swipe down then up again | Speech stops and "Swipe down then up again to stop Tobi Screen." is spoken both times; Tobi Screen is still on |
 | R19 | Android: swipe down then up twice within 5 s | "Tobi Screen is stopping."; Tobi Screen is off in Android settings; TalkBack (if on) is unaffected |
 | R20 | Windows: Edge / Firefox / Word / File Explorer: `Ctrl+Alt+Right`, `Ctrl+Alt+Down`, `Ctrl+Alt+N` | Headings, links and form controls are found in the order shown on screen |
+
+## 11. 0.3.0 — Windows interface corrections (interactive acceptance, NOT PERFORMED)
+
+The automated render harness (`tools/ui-screenshots`, run on a Windows 11
+runner in CI) proves layout, sizes, visibility, accessible names and state
+logic offscreen. The rows below need a Windows PC with a keyboard, a screen
+reader and speakers; none has been run.
+
+| Row | Steps | Expected |
+| --- | --- | --- |
+| W21 | Narrator or NVDA on the Documents page: press **Reading dates…**, then Tab through the six date fields | Each field is announced with its name ("Imported on or after", "Imported on or before", …), its value or "Select a date", and the help text with the short date format; the calendar button is announced "Show calendar, button" |
+| W22 | Type a date in a field (for example `31/12/2027` or `12/31/2027` depending on your region) and press Tab | The date is announced once, on one line; the field never grows to two lines; the document list updates |
+| W23 | Set "Read on from" to 10 January 2027 and its "to" date to 2 January 2027 (reversed range) | The message "Read on dates: The “to” date (…) is before the “from” date (…)." is announced; both fields are reported "Invalid date range"; the list is unchanged |
+| W24 | Press **Ctrl+B** three times; listen; then press **Ctrl+Shift+B** | "Navigation compact." → "Navigation hidden. Press Control B to show it again." → "Navigation expanded."; then "Navigation expanded." again; the page widens each time |
+| W25 | With the navigation hidden, press Shift+Tab repeatedly from the search field | Focus never lands on an invisible navigation button; it goes to the Navigation button in the status bar |
+| W26 | Start reading a document, press **Ctrl+Shift+P**, **Ctrl+Shift+O** and **More → Distraction-free reading** | Speech continues without a pause; the highlighted sentence stays; only play/pause, Stop and the exit controls remain visible; **Esc** restores the toolbar |
+| W27 | While reading page 1, say or press "go to page 2"; switch to **Original view** | The original of page 2 is shown and the label reads "Original view: Page 2 of 2"; the page fills the view width (no horizontal scrollbar) |
+| W28 | In Original view press **Previous page** while reading continues on page 2 | The view shows page 1; the status says "Viewing page 1 of 2 — reading is on page 2"; a "Return to reading page" button appears; pressing it shows page 2 again |
+| W29 | Windows display scaling at 100 %, 150 % and 200 %: open Documents, Reader and Settings | Text and controls stay sharp and fully visible; at 200 % on a 1080p monitor the whole window (status bar included) fits on screen |
+| W30 | Settings → Appearance → Font scale at 200 %, with Narrator | Every control in Documents, Reader and Settings still fits (no clipped labels); the Documents page scrolls as a whole if the window is too short |

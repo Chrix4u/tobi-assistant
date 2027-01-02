@@ -105,8 +105,11 @@ internal static class Program
 
     // ------------------------------------------------------------------ scenario
 
+    private static string RepoRoot = "";
+
     private static void Run(string output, string repoRoot)
     {
+        RepoRoot = repoRoot;
         var app = new App();
         app.InitializeComponent();
         // The real application runs a dispatcher loop, which installs this synchronization
@@ -228,23 +231,25 @@ internal static class Program
             }
         }
 
-        // The two one-keystroke ways to get a longer list at the minimum window size.
+        // "Hide reading dates" is the one-keystroke way to a longer list at the minimum window size
+        // (narrowing the navigation alone is not enough there: the date groups still stack).
         {
             var small = (DocumentsView)window.CurrentView;
             ShowDateFilters(small);
             window.ApplySidebar(SidebarState.Expanded, announce: false);
+            HideDateFilters(small);
             var hidden = ListHeightAt(shellContent, 940, 600, small, output, "documents-no-dates-940x600");
             Check("hiding the reading dates at 940 × 600 gives the list at least 120 px", hidden >= 120, $"list height {hidden:0.#}");
+            Check("with the dates hidden the page does not scroll at 940 × 600",
+                ((ScrollViewer)small.FindName("PageScroll")).ScrollableHeight <= 0, "scrollable");
             ShowDateFilters(small);
-            window.ApplySidebar(SidebarState.Hidden, announce: false);
-            var noNav = ListHeightAt(shellContent, 940, 600, small, output, "documents-dates-no-navigation-940x600");
-            Check("hiding the navigation at 940 × 600 gives the list at least 120 px", noNav >= 120, $"list height {noNav:0.#}");
-            window.ApplySidebar(SidebarState.Expanded, announce: false);
 
             // 940 × 480: the minimum window height (a 1080p display at 200 % scaling offers about
             // 960 × 540). Nothing may be clipped: the list keeps one full item and the page scrolls.
             var page = (ScrollViewer)small.FindName("PageScroll");
             ListHeightAt(shellContent, 940, 480, small, output, "documents-dates-940x480-top");
+            Pump(150);
+            ListHeightAt(shellContent, 940, 480, small, output, "documents-dates-940x480-top");   // after the list cap has settled
             var shortList = Bounds(ListOf(small), small).Height;
             Check("at 940 × 480 the list still shows a full item (height ≥ 72)", shortList >= 72, $"list height {shortList:0.#}");
             Check("at 940 × 480 the page scrolls instead of clipping the action buttons", page.ScrollableHeight > 0 && page.ExtentHeight > page.ViewportHeight,
@@ -266,6 +271,27 @@ internal static class Program
             ListHeightAt(shellContent, 1280, 860, small, output);
         }
 
+        // A library of 30 documents: the LIST scrolls inside the space the header rows leave; the
+        // page itself must not grow with the library (the list cap is computed after layout).
+        {
+            for (var i = 0; i < 30; i++) services.Import.ImportPdf(Path.Combine(RepoRoot, "tests", "fixtures", "native_text.pdf"), new NoProgress());
+            window.ShowDocuments();
+            var library = (DocumentsView)window.CurrentView;
+            ShowDateFilters(library);
+            Pump(900);
+            ListHeightAt(shellContent, 1280, 860, library, output, "documents-library30-1280x860");
+            Pump(150);
+            ListHeightAt(shellContent, 1280, 860, library, output, "documents-library30-1280x860");
+            var page = (ScrollViewer)library.FindName("PageScroll");
+            var list = (ListBox)ListOf(library);
+            var listScroll = Descendants<ScrollViewer>(list).FirstOrDefault();
+            Check("a 30-document library lists every document", list.Items.Count >= 30, $"{list.Items.Count} items");
+            Check("a 30-document library scrolls inside the list, not the page",
+                page.ScrollableHeight <= 0 && listScroll != null && listScroll.ScrollableHeight > 0 && Bounds(list, library).Height >= 120,
+                $"page scrollable {page.ScrollableHeight:0.#} px, list scrollable {listScroll?.ScrollableHeight ?? -1:0.#} px, list height {Bounds(list, library).Height:0.#} px");
+            window.ShowDocuments();      // the scenarios below continue on the 31-document library
+        }
+
         // A chosen date must appear in the field, on one line (long date pattern = the longest form).
         var typed = (DocumentsView)window.CurrentView;
         ShowDateFilters(typed);
@@ -283,7 +309,8 @@ internal static class Program
             var shown = text?.Text ?? "";
             var label = System.Windows.Automation.AutomationProperties.GetName(picker);
             Check($"a chosen date is shown in the field ({label})",
-                picker.SelectedDate.HasValue && shown.Length > 0 && DateTime.Parse(shown) == new DateTime(2027, 12, 31), $"“{shown}”");
+                picker.SelectedDate.HasValue && shown.Length > 0 && DateTime.Parse(shown) == new DateTime(2027, 12, 31) && text != null && TextIsHosted(text),
+                $"“{shown}”, text view {(text != null && TextIsHosted(text) ? "hosted" : "NOT hosted")}");
             Check($"chosen dates stay on one line ({label})", text != null && IsSingleLine(text),
                 text == null ? "no text box" : $"“{shown}” in {Bounds(text, typed).Height:0.#} px");
             picker.SelectedDateFormat = DatePickerFormat.Short;
@@ -294,6 +321,7 @@ internal static class Program
         {
             var watermark = FindByName<TextBlock>(picker, "WatermarkText");
             var label = System.Windows.Automation.AutomationProperties.GetName(picker);
+            Check($"empty fields keep a text view for typing ({label})", picker.Template?.FindName("PART_TextBox", picker) is DatePickerTextBox emptyText && TextIsHosted(emptyText), "text view not hosted");
             Check($"empty fields show the “Select a date” placeholder ({label})",
                 watermark != null && watermark.Text == "Select a date" && watermark.Opacity > 0.5,
                 watermark == null ? "no watermark" : $"“{watermark.Text}”, opacity {watermark.Opacity:0.#}");
@@ -384,11 +412,22 @@ internal static class Program
 
     private static bool IsSingleLine(DatePickerTextBox text)
     {
-        var viewer = text.Template?.FindName("PART_ContentElement", text) as ScrollViewer;
-        if (viewer == null) return false;
+        // PART_ContentHost is the ScrollViewer a WPF TextBox draws its text view into; without it
+        // the field renders blank whatever the Text property says (the typed-date render caught that).
+        var viewer = text.Template?.FindName("PART_ContentHost", text) as ScrollViewer;
+        if (viewer == null || !HasTextView(viewer)) return false;
         var lineHeight = Math.Ceiling(text.FontSize * 1.6);
-        return viewer.ExtentHeight <= lineHeight * 1.35;
+        return viewer.ExtentHeight > 0 && viewer.ExtentHeight <= lineHeight * 1.35 &&
+               (text.Text.Length == 0 || viewer.ExtentWidth > 0);
     }
+
+    /// <summary>The text view is hosted in the field's content host, so the text is really drawn.</summary>
+    private static bool TextIsHosted(DatePickerTextBox text) =>
+        text.Template?.FindName("PART_ContentHost", text) is ScrollViewer viewer && HasTextView(viewer) && viewer.ExtentHeight > 0;
+
+    /// <summary>The TextBox's text view (TextBoxView) is the content of the host scroller.</summary>
+    private static bool HasTextView(ScrollViewer viewer) =>
+        viewer.Content != null || Descendants<DependencyObject>(viewer).Any(d => d.GetType().Name == "TextBoxView");
 
     // ------------------------------------------------------------------ main window / sidebar
 
