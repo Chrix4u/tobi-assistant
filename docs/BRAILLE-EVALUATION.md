@@ -81,3 +81,36 @@ Procedure for the owner (required before calling Braille support accepted):
 
 - liblouis source and tables (GitHub, commit `f1aacd8`): `liblouis/liblouis.h` (licence), `tables/en-ueb-chardefs.uti`, `tables/latinLetterDef6Dots.uti`, `tables/text_nabcc.dis`, `tables/en-ueb-g1.ctb` (indicator definitions `numsign 3456`, `capsletter 6`, `begcapsword 6-6`, `endcapsword 6-3`, `nocontractsign 56`).
 - PEF 1.0 specification (braillespecs.github.io/pef): namespace, version, mandatory metadata, row encoding.
+
+## 7. Input and export integrity follow-up
+
+The 0.3.0 review reproduced three core regressions: releasing all Perkins
+keys erased the chord before commit, computer Braille could be written
+as a misleading BRF, and standard uppercase BRF was interpreted as
+eight-dot computer Braille. Backspace also failed to reset literary
+numeric state on a blank or preserve Android computer-Braille capitals.
+
+This follow-up accumulates keyboard dots until final release, scopes
+Perkins shortcuts to a dedicated focusable input (Tab leaves it), lets
+Windows dot buttons toggle before Finish cell, and gives Android a
+mode-specific editor, revision updates after editing and all eight dots
+in computer mode. Export uses the actual committed cells, even a
+standalone prefix, rather than re-translating the approximate print text.
+
+BRF uses standard six-dot ASCII (uppercase A–Z); lowercase legacy
+letters remain readable. All 64 masks round-trip, and cells with dots
+7 or 8 are refused with a direction to PEF, which preserves them.
+Page dimensions are bounded; incomplete batch translation is refused,
+rather than silently omitting unsupported print characters. Batch file
+names include the document ID and existing files are not overwritten.
+
+Manual Windows/Android checks: focus the Perkins keyboard, hold F+J
+then release to type c; Tab to a button and use Space normally; toggle
+dots 1+4 and Finish cell; on Android immediately verify visible text
+updates and that switching to Computer Braille exposes dots 7–8. Type
+A in eight-dot mode, delete a subsequent cell, verify A remains.
+Export a lone capital sign as BRF and inspect its cell, then export
+eight-dot cells as PEF and confirm that BRF refuses them with an
+accessible message. These checks remain open until performed on hardware.
+Liblouis bundling, certified contracted/math translation and physical
+display support remain separate.

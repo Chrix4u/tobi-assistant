@@ -107,7 +107,7 @@ public class BrailleTranslatorTests
         var r = _t.Translate("hello", BrailleMode.UebGrade1);
         var brf = BrailleFileFormats.ToBrf(r, cellsPerLine: 40, linesPerPage: 3);
         var lines = brf.Split("\r\n");
-        Assert.Equal("hello", lines[0]);   // letters a–z share cells with Braille ASCII a–z
+        Assert.Equal("HELLO", lines[0]);   // standard six-dot BRF uses ASCII capitals
         Assert.Equal("", lines[1]);
         Assert.Equal("", lines[2]);
         Assert.EndsWith("\f", brf);
@@ -166,6 +166,64 @@ public class BrailleTranslatorTests
         Assert.Equal(6, m.Cells.Count);
         var shown = m.BrailleOfText();
         Assert.Equal("⠁⠃⠼⠁⠉\u2800", shown.Unicode);                       // re-translated print text
+    }
+
+    [Fact]
+    public void Released_perkins_keys_commit_the_entire_chord()
+    {
+        var m = new BrailleEditorModel();
+        m.PressDot(1); m.PressDot(4);
+        m.ReleaseDot(1); m.ReleaseDot(4);
+        Assert.Equal("c", m.Commit());
+        Assert.Equal(new[] { 9 }, m.Cells.ToArray());
+        Assert.Equal(" ", m.Commit());
+    }
+
+    [Fact]
+    public void Brf_rejects_eight_dot_cells_instead_of_corrupting_them()
+    {
+        var r = _t.Translate("A", BrailleMode.Computer8Dot);
+        Assert.Throws<ArgumentException>(() => BrailleFileFormats.ToBrf(r));
+        Assert.Contains("⡁", BrailleFileFormats.ToPef("Eight dots", r, "test"));
+    }
+
+    [Fact]
+    public void Brf_import_accepts_standard_uppercase_without_dot_seven()
+    {
+        var r = BrailleFileFormats.FromBrf("HELLO");
+        Assert.Equal("hello", _t.BackTranslate(r.Unicode, BrailleMode.UebGrade1));
+        Assert.All(r.Cells, c => Assert.InRange(c, 0, 63));
+    }
+
+    [Fact]
+    public void Literary_backspace_replays_blank_as_numeric_reset()
+    {
+        var m = new BrailleEditorModel();
+        foreach (var dot in new[]{3,4,5,6}) m.PressDot(dot);
+        m.Commit(); m.PressDot(1); m.Commit(); m.Commit();
+        m.PressDot(1); m.Commit(); m.Backspace();
+        m.PressDot(1); m.Commit();
+        Assert.Equal("1 a", m.Text);
+    }
+
+    [Fact]
+    public void Typed_export_preserves_prefix_and_untranslated_cells()
+    {
+        var m = new BrailleEditorModel();
+        m.PressDot(6); m.Commit();
+        Assert.Equal("⠠", m.TypedTranslation().Unicode);
+        Assert.Equal(",", BrailleFileFormats.ToBrf(m.TypedTranslation(), 8, 1).Split("\r\n")[0]);
+    }
+
+    [Fact]
+    public void All_sixty_four_brf_cells_roundtrip_and_invalid_page_sizes_fail()
+    {
+        var ascii = new string(Enumerable.Range(32,64).Select(i => (char)i).ToArray());
+        var cells = BrailleFileFormats.FromBrf(ascii);
+        Assert.Equal(64, cells.Cells.Distinct().Count());
+        Assert.Equal(ascii, BrailleFileFormats.ToBrf(cells, 64, 1).Split("\r\n")[0]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => BrailleFileFormats.ToBrf(cells, 40, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BrailleFileFormats.ToPef("test", cells, "test", 1, 1));
     }
 
     [Fact]

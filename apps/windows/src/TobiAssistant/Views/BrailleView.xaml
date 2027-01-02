@@ -30,7 +30,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
                     <StackPanel MaxWidth="900" HorizontalAlignment="Left">
                         <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}"
-                                   Text="Type with the Perkins layout: F D S are dots 1 2 3 (left hand), J K L are dots 4 5 6 (right hand), A is dot 7 and ; is dot 8. Hold the dot keys together and release them to finish a cell. Space writes a blank cell, Backspace deletes the last cell. Or click the dot buttons."/>
+                                   Text="Type with the Perkins layout: F D S are dots 1 2 3 (left hand), J K L are dots 4 5 6 (right hand), A is dot 7 and ; is dot 8. Focus the Perkins keyboard, hold the dot keys together and release them to finish a cell. Space writes a blank cell, Backspace deletes the last cell. Tab leaves the keyboard. Or select dot buttons and choose Finish cell."/>
 
                         <TextBlock Text="Braille code" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
                         <ComboBox x:Name="ModeBox" MinHeight="44" HorizontalAlignment="Left" MinWidth="320"
@@ -39,6 +39,8 @@
                             <ComboBoxItem Content="Computer Braille (8-dot)"/>
                         </ComboBox>
 
+                        <Button x:Name="KeyboardEntry" Content="Perkins keyboard (focus here to type)" MinHeight="44" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                AutomationProperties.HelpText="Hold F D S J K L and release all keys to enter a cell. Tab to leave. Space inserts a blank; Backspace deletes."/>
                         <TextBlock Text="Dot buttons" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
                         <UniformGrid x:Name="DotButtons" Columns="8" Rows="1" Margin="0,0,0,6"/>
                         <StackPanel Orientation="Horizontal">
@@ -97,6 +99,8 @@
                                    AutomationProperties.LiveSetting="Assertive" AutomationProperties.Name="Exercise"/>
                         <TextBlock x:Name="Feedback" TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font18}" AutomationProperties.LiveSetting="Assertive"/>
                         <TextBlock x:Name="Score" TextWrapping="Wrap" FontSize="{DynamicResource Tobi.Font16}" Margin="0,6,0,0"/>
+                        <Button x:Name="LearnKeyboardEntry" Content="Perkins practice keyboard (focus here to type)" MinHeight="44" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                AutomationProperties.HelpText="Type a dot chord and press Space to submit. Tab to leave."/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button x:Name="AnswerButton" Content="_Answer (finish cell)" MinHeight="44" Padding="16,6" Margin="0,0,8,0" Click="Answer_Click"/>
                             <Button x:Name="SkipButton" Content="Sk_ip" MinHeight="44" Padding="16,6" Click="Skip_Click"/>

@@ -42,6 +42,8 @@ public partial class BrailleView : UserControl
         BuildDotButtons();
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewKeyUp += OnPreviewKeyUp;
+        KeyboardEntry.LostKeyboardFocus += (_, _) => { _heldDots.Clear(); _editor.Chord.Clear(); Refresh(); };
+        LearnKeyboardEntry.LostKeyboardFocus += (_, _) => { _learnChord = 0; LearnBraille.Text = ""; };
         _liblouis = LiblouisTranslator.LoadDefault();
         EngineNote.Text = _liblouis != null
             ? "liblouis is available: contracted Grade 2 and math tables can be added. Tables found: " + string.Join(", ", _liblouis.Tables)
@@ -58,7 +60,7 @@ public partial class BrailleView : UserControl
     private void Refresh()
     {
         var cells = _editor.Cells.ToList();
-        if (_heldDots.Count > 0) cells.Add(_editor.Chord.Mask);
+        if (!_editor.Chord.IsEmpty) cells.Add(_editor.Chord.Mask);
         TypedBraille.Text = cells.Count == 0 ? "" : new string(cells.Select(BrailleTranslator.ToUnicode).ToArray());
         PrintText.Text = _editor.Text.Length == 0 ? "" : "Print: " + _editor.Text;
         var translation = _editor.BrailleOfText();
@@ -90,8 +92,14 @@ public partial class BrailleView : UserControl
                 Tag = dot,
             };
             AutomationProperties.SetName(b, $"Braille dot {d}, key {key}");
-            b.PreviewMouseLeftButtonDown += (_, e) => { _editor.PressDot(d); e.Handled = true; Refresh(); };
-            b.PreviewMouseLeftButtonUp += (_, e) => { _editor.ReleaseDot(d); Commit(); e.Handled = true; };
+            b.Click += (_, _) =>
+            {
+                var mask = _editor.Chord.Mask ^ (1 << (d - 1));
+                _editor.Chord.Clear();
+                for (int bit = 1; bit <= 8; bit++)
+                    if ((mask & (1 << (bit - 1))) != 0) _editor.PressDot(bit);
+                Refresh();
+            };
             DotButtons.Children.Add(b);
         }
     }
@@ -113,7 +121,12 @@ public partial class BrailleView : UserControl
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.KeyboardDevice.Modifiers.HasFlag(ModifierKeys.Control) || e.KeyboardDevice.Modifiers.HasFlag(ModifierKeys.Alt)) return;
-        if (Tabs.SelectedIndex == 1) { LearnKeyDown(e); return; }
+        if (Tabs.SelectedIndex == 1)
+        {
+            if (LearnKeyboardEntry.IsKeyboardFocused) LearnKeyDown(e);
+            return;
+        }
+        if (!KeyboardEntry.IsKeyboardFocused) return;
         if (DotKeys.TryGetValue(e.Key, out var dot))
         {
             if (_heldDots.TryAdd(KeyInterop.VirtualKeyFromKey(e.Key), dot)) _editor.PressDot(dot);
@@ -125,7 +138,7 @@ public partial class BrailleView : UserControl
 
     private void OnPreviewKeyUp(object sender, KeyEventArgs e)
     {
-        if (Tabs.SelectedIndex == 1) return;
+        if (Tabs.SelectedIndex == 1 || !KeyboardEntry.IsKeyboardFocused) return;
         if (DotKeys.ContainsKey(e.Key) && _heldDots.Remove(KeyInterop.VirtualKeyFromKey(e.Key)))
         {
             _editor.ReleaseDot(DotKeys[e.Key]);
@@ -178,7 +191,7 @@ public partial class BrailleView : UserControl
         if (dlg.ShowDialog(_window) != true) return;
         try
         {
-            var translation = _editor.BrailleOfText();
+            var translation = _editor.TypedTranslation();
             File.WriteAllText(dlg.FileName, format == "brf" ? BrailleFileFormats.ToBrf(translation) : BrailleFileFormats.ToPef("Tobi Braille", translation, "tobi-" + Guid.NewGuid()));
             _services.Speaker.SpeakAnnouncement("Braille file saved.", interrupt: true);
             _window.SetStatus("Braille file saved: " + dlg.FileName);
@@ -204,15 +217,18 @@ public partial class BrailleView : UserControl
                 var text = _services.Export.BuildPlainText(doc.Id);
                 var translation = new BrailleTranslator().Translate(text, BrailleMode.UebGrade1);
                 unmapped += translation.Unmapped.Count;
+                if (!translation.IsComplete) { failed++; continue; }
                 var safe = string.Join("_", doc.Title.Split(Path.GetInvalidFileNameChars())).Trim();
                 if (safe.Length == 0) safe = "document";
+                safe = (safe.Length > 100 ? safe[..100] : safe) + "-" + doc.Id;
+                if (File.Exists(Path.Combine(dlg.FolderName, safe + ".brf")) || File.Exists(Path.Combine(dlg.FolderName, safe + ".pef"))) { failed++; continue; }
                 File.WriteAllText(Path.Combine(dlg.FolderName, safe + ".brf"), BrailleFileFormats.ToBrf(translation));
                 File.WriteAllText(Path.Combine(dlg.FolderName, safe + ".pef"), BrailleFileFormats.ToPef(doc.Title, translation, "tobi-doc-" + doc.Id));
                 ok++;
             }
             catch { failed++; }
         }
-        var message = $"{ok} of {docs.Count} documents converted to Braille." + (failed > 0 ? $" {failed} could not be converted." : "") + (unmapped > 0 ? $" {unmapped} characters had no Braille cell and were left out." : "");
+        var message = $"{ok} of {docs.Count} documents converted to Braille." + (failed > 0 ? $" {failed} could not be converted." : "") + (unmapped > 0 ? $" {unmapped} unsupported characters prevented complete export." : "");
         _services.Speaker.SpeakAnnouncement(message, interrupt: true);
         _window.SetStatus(message);
     }

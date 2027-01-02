@@ -17,11 +17,27 @@ public static class BrailleFileFormats
     public const int DefaultCellsPerLine = 40;
     public const int DefaultLinesPerPage = 25;
 
+    // Braille ASCII (BRF), not NABCC computer Braille: uppercase ASCII letters
+    // represent six-dot cells, and no dot 7/8 can be encoded without loss.
+    private static readonly int[] BrfMasks =
+    {
+        0x00,0x2E,0x10,0x3C,0x2B,0x29,0x2F,0x04,0x37,0x3E,0x21,0x2C,0x20,0x24,0x28,0x0C,
+        0x34,0x02,0x06,0x12,0x32,0x22,0x16,0x36,0x26,0x14,0x31,0x30,0x23,0x3F,0x1C,0x39,
+        0x08,0x01,0x03,0x09,0x19,0x11,0x0B,0x1B,0x13,0x0A,0x1A,0x05,0x07,0x0D,0x1D,0x15,
+        0x0F,0x1F,0x17,0x0E,0x1E,0x25,0x27,0x3A,0x2D,0x3D,0x35,0x2A,0x33,0x3B,0x18,0x38
+    };
+    private static char EncodeBrf(char cell)
+    {
+        var index = Array.IndexOf(BrfMasks, BrailleTranslator.FromUnicode(cell));
+        if (index < 0) throw new ArgumentException("BRF supports six-dot Braille only. Use PEF for eight-dot cells.");
+        return (char)(32 + index);
+    }
+
     /// <summary>Splits the cell stream into lines of at most <paramref name="cellsPerLine"/> cells,
     /// breaking at the last blank cell of a line or at a paragraph start.</summary>
     public static IReadOnlyList<string> Lines(BrailleTranslation translation, int cellsPerLine = DefaultCellsPerLine)
     {
-        if (cellsPerLine < 8) cellsPerLine = 8;
+        if (cellsPerLine is < 8 or > 200) throw new ArgumentOutOfRangeException(nameof(cellsPerLine));
         var lines = new List<string>();
         var line = new StringBuilder(cellsPerLine + 4);
         var lastSpaceInLine = -1;
@@ -63,6 +79,7 @@ public static class BrailleFileFormats
     /// lines end with CRLF and pages are separated by a form feed.</summary>
     public static string ToBrf(BrailleTranslation translation, int cellsPerLine = DefaultCellsPerLine, int linesPerPage = DefaultLinesPerPage)
     {
+        if (linesPerPage is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(linesPerPage));
         var sb = new StringBuilder();
         var lines = Lines(translation, cellsPerLine);
         for (var p = 0; p * linesPerPage < lines.Count; p++)
@@ -73,7 +90,7 @@ public static class BrailleFileFormats
                 if (idx < lines.Count)
                 {
                     foreach (var c in lines[idx])
-                        sb.Append(BrailleTranslator.ToBrailleAscii(BrailleTranslator.FromUnicode(c)));
+                        sb.Append(EncodeBrf(c));
                 }
                 sb.Append("\r\n");
             }
@@ -88,14 +105,14 @@ public static class BrailleFileFormats
         var cells = new List<int>(brf.Length);
         var paragraphStarts = new List<int> { 0 };
         var unmapped = new List<char>();
-        var reverse = new Dictionary<char, int[]>();
-        foreach (var (ch, seq) in BrailleTables.Computer8Dot) reverse[ch] = seq;
+
         for (var i = 0; i < brf.Length; i++)
         {
             var c = brf[i];
             if (c == '\r' || c == '\f') continue;
             if (c == '\n') { paragraphStarts.Add(cells.Count); continue; }
-            if (reverse.TryGetValue(c, out var seq)) cells.AddRange(seq);
+            var upper = char.ToUpperInvariant(c);
+            if (upper is >= ' ' and <= '_') cells.Add(BrfMasks[upper - 32]);
             else unmapped.Add(c);
         }
         var sb = new StringBuilder(cells.Count + paragraphStarts.Count);
@@ -112,6 +129,8 @@ public static class BrailleFileFormats
     public static string ToPef(string title, BrailleTranslation translation, string identifier,
         int cols = DefaultCellsPerLine, int rows = DefaultLinesPerPage, string language = "en")
     {
+        if (rows is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(rows));
+        var lines = Lines(translation, cols);
         var sb = new StringBuilder();
         sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n");
         sb.Append("<pef version=\"2008-1\" xmlns=\"").Append(PefNamespace).Append("\">\r\n");
@@ -121,7 +140,6 @@ public static class BrailleFileFormats
         sb.Append("      <dc:format>application/x-pef+xml</dc:format>\r\n");
         sb.Append("      <dc:identifier>").Append(Escape(identifier)).Append("</dc:identifier>\r\n");
         sb.Append("    </meta>\r\n  </head>\r\n  <body>\r\n    <volume cols=\"").Append(cols).Append("\" rows=\"").Append(rows).Append("\" rowgap=\"0\" duplex=\"true\">\r\n      <section>\r\n");
-        var lines = Lines(translation, cols);
         for (var p = 0; p * rows < lines.Count; p++)
         {
             sb.Append("        <page>\r\n");
