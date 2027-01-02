@@ -103,7 +103,7 @@ internal static class Program
         var app = new App();
         app.InitializeComponent();
         var services = new AppServices();
-        typeof(App).GetProperty("Services", BindingFlags.Public | BindingFlags.Instance)!.SetValue(app, services);
+        typeof(App).GetProperty("Services", BindingFlags.Public | BindingFlags.Static)!.SetValue(null, services);
         services.Settings.Save(s =>
         {
             s.OnboardingDone = true;          // no first-run dialog

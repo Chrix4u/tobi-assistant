@@ -9,24 +9,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.ZoneId
+import java.util.SimpleTimeZone
+import java.util.TimeZone
 
 /** Kotlin twin of UiPolicyTests.cs (Windows UI corrections). */
 class UiPolicyTest {
-    private val utc: ZoneId = ZoneOffset.UTC
+    private val utc: TimeZone = SimpleTimeZone(0, "UTC")
 
     @Test
     fun reversed_ranges_are_reported_and_open_or_single_sided_ranges_are_valid() {
         assertNull(DateRange.OPEN.validationError)
         assertFalse(DateRange.OPEN.isSet)
-        val reversed = DateRange(LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 2))
+        val reversed = DateRange(DateRange.of(2027, 1, 10), DateRange.of(2027, 1, 2))
         assertFalse(reversed.isValid)
         assertTrue(reversed.validationError!!.contains("before"))
-        assertTrue(DateRange(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 2)).isValid)
-        assertTrue(DateRange(LocalDate.of(2027, 1, 2), null).isValid)
-        assertTrue(DateRange(null, LocalDate.of(2027, 1, 2)).isSet)
+        assertTrue(DateRange(DateRange.of(2027, 1, 2), DateRange.of(2027, 1, 2)).isValid)
+        assertTrue(DateRange(DateRange.of(2027, 1, 2), null).isValid)
+        assertTrue(DateRange(null, DateRange.of(2027, 1, 2)).isSet)
         val error = DateRange.firstError("Imported" to DateRange.OPEN, "Read on" to reversed)
         assertTrue(error!!.startsWith("Read on:"))
         assertNull(DateRange.firstError("Imported" to DateRange.OPEN))
@@ -34,8 +33,10 @@ class UiPolicyTest {
 
     @Test
     fun the_end_date_is_inclusive_up_to_the_last_millisecond_of_that_day() {
-        val range = DateRange(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 3))
-        fun ms(day: Int, h: Int, m: Int, s: Int) = java.time.ZonedDateTime.of(2027, 1, day, h, m, s, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+        val range = DateRange(DateRange.of(2027, 1, 2), DateRange.of(2027, 1, 3))
+        fun ms(day: Int, h: Int, m: Int, s: Int) = DateRange.of(2027, 1, day).let { d ->
+            val c = java.util.Calendar.getInstance(utc); c.clear(); c.set(2027, 0, day, h, m, s); c.timeInMillis
+        }
         assertFalse(range.includes(ms(1, 23, 59, 59), utc))
         assertTrue(range.includes(ms(2, 0, 0, 0), utc))
         assertTrue(range.includes(ms(3, 23, 59, 59), utc))
@@ -45,12 +46,13 @@ class UiPolicyTest {
 
     @Test
     fun query_boundaries_match_the_inclusive_test() {
-        val (start, end) = DateRange(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 3)).toUnixRange(utc)
-        val lastMoment = java.time.ZonedDateTime.of(2027, 1, 3, 23, 59, 59, 999_000_000, ZoneOffset.UTC).toInstant().toEpochMilli()
-        assertEquals(java.time.ZonedDateTime.of(2027, 1, 2, 0, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli(), start)
+        val (start, end) = DateRange(DateRange.of(2027, 1, 2), DateRange.of(2027, 1, 3)).toUnixRange(utc)
+        val lastMoment = java.util.Calendar.getInstance(utc).apply { clear(); set(2027, 0, 3, 23, 59, 59); set(java.util.Calendar.MILLISECOND, 999) }.timeInMillis
+        assertEquals(java.util.Calendar.getInstance(utc).apply { clear(); set(2027, 0, 2, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis, start)
         assertTrue(end!! >= lastMoment)
         assertTrue(end < lastMoment + 1000)
-        assertNull(DateRange(null, LocalDate.of(2027, 1, 3)).toUnixRange(utc).first)
+        assertNull(DateRange(null, DateRange.of(2027, 1, 3)).toUnixRange(utc).first)
+        assertEquals("10 Jan 2027", DateRange.format(20270110))
     }
 
     @Test

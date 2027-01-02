@@ -1,38 +1,73 @@
 package com.lightworldtech.tobiassistant.domain.reading
 
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import java.util.Calendar
+import java.util.TimeZone
 
-/** One date-range filter (imported / last opened / actually read). Twin of DateRange.cs. */
-data class DateRange(val from: LocalDate?, val to: LocalDate?) {
+/**
+ * One date-range filter (imported / last opened / actually read). Twin of DateRange.cs.
+ * Dates are plain calendar day numbers "yyyyMMdd" (e.g. 20270102), which compare like dates
+ * and need no java.time (the app supports Android 7.0 / API 24, below java.time's API 26).
+ */
+data class DateRange(val from: Int?, val to: Int?) {
     /** Null when the range is usable, otherwise a message for the user. */
     val validationError: String?
-        get() = if (from != null && to != null && from.isAfter(to))
-            "The “to” date ($to) is before the “from” date ($from)."
+        get() = if (from != null && to != null && from > to)
+            "The “to” date (${format(to)}) is before the “from” date (${format(from)})."
         else null
 
     val isValid: Boolean get() = validationError == null
     val isSet: Boolean get() = from != null || to != null
 
     /** Inclusive test: a timestamp on the "to" date at 23:59:59.999 still matches. */
-    fun includes(unixMs: Long, zone: ZoneId): Boolean {
-        val local = Instant.ofEpochMilli(unixMs).atZone(zone).toLocalDate()
-        if (from != null && local.isBefore(from)) return false
-        if (to != null && local.isAfter(to)) return false
+    fun includes(unixMs: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+        val local = dayOf(unixMs, zone)
+        if (from != null && local < from) return false
+        if (to != null && local > to) return false
         return true
     }
 
     /** Boundaries in Unix milliseconds for a repository query; both inclusive. */
-    fun toUnixRange(zone: ZoneId): Pair<Long?, Long?> = Pair(
-        from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli(),
-        to?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()?.minus(1)
+    fun toUnixRange(zone: TimeZone = TimeZone.getDefault()): Pair<Long?, Long?> = Pair(
+        from?.let { startOfDay(it, zone) },
+        to?.let { endOfDay(it, zone) }
     )
 
     companion object {
         val OPEN = DateRange(null, null)
+
+        /** "20270102" → "2 Jan 2027" */
+        fun format(day: Int): String {
+            val (y, m, d) = parts(day)
+            val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+            return "$d ${months[m - 1]} $y"
+        }
+
+        fun of(year: Int, month: Int, day: Int): Int = year * 10000 + month * 100 + day
+
+        /** The calendar day (yyyyMMdd) of a timestamp in [zone]. */
+        fun dayOf(unixMs: Long, zone: TimeZone): Int {
+            val calendar = Calendar.getInstance(zone)
+            calendar.timeInMillis = unixMs
+            return of(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
+        }
+
         fun firstError(vararg ranges: Pair<String, DateRange>): String? =
             ranges.firstNotNullOfOrNull { (label, range) -> range.validationError?.let { "$label: $it" } }
+
+        private fun parts(day: Int): Triple<Int, Int, Int> = Triple(day / 10000, day / 100 % 100, day % 100)
+
+        private fun startOfDay(day: Int, zone: TimeZone): Long = at(day, zone, hour = 0, minute = 0, second = 0, millis = 0)
+
+        private fun endOfDay(day: Int, zone: TimeZone): Long = at(day, zone, hour = 23, minute = 59, second = 59, millis = 999)
+
+        private fun at(day: Int, zone: TimeZone, hour: Int, minute: Int, second: Int, millis: Int): Long {
+            val (y, m, d) = parts(day)
+            val calendar = Calendar.getInstance(zone)
+            calendar.clear()
+            calendar.set(y, m - 1, d, hour, minute, second)
+            calendar.set(Calendar.MILLISECOND, millis)
+            return calendar.timeInMillis
+        }
     }
 }
 
