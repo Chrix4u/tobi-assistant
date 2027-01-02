@@ -421,4 +421,18 @@
     <string name="screen_no_table">Not in a table.</string>
     <string name="screen_no_controls">No controls found.</string>
     <string name="screen_list_title">%1$s list</string>
+    <string name="reader_insights">Document insights (offline)</string>
+    <string name="reader_insights_intro">Find source passages or browse sampled page openings. These are excerpts of imported text, not generated answers or legal advice. Verify against the Original view, especially OCR.</string>
+    <string name="reader_insights_query">Words or question (up to 300 characters)</string>
+    <string name="reader_insights_find">Find passages</string>
+    <string name="reader_insights_overview">Page openings</string>
+    <string name="reader_insights_loading">Finding excerpts locally…</string>
+    <string name="reader_insights_status" tools:ignore="PluralsCandidate">%1$d excerpts shown. %2$d pages; %3$d without extracted sentences; %4$d low-confidence pages.</string>
+    <string name="reader_insights_sample">Sampled page openings, not a complete summary.</string>
+    <string name="reader_insights_matches">Matched search terms, not a generated answer.</string>
+    <string name="reader_insights_no_matches">No excerpts found; try different words or check the original.</string>
+    <string name="reader_insights_location">Page %1$d, paragraph %2$d</string>
+    <string name="reader_insights_low_confidence">Low OCR confidence. Verify against the original.</string>
+    <string name="reader_insights_term_count">%1$d of %2$d search terms matched</string>
+    <string name="reader_insights_open">Open page %1$d, paragraph %2$d</string>
 </resources>

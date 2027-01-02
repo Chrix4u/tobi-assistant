@@ -69,3 +69,14 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | 2027-01-02 | Windows interface corrections: date pickers and reading-date filters, collapsible navigation, collapsible reader controls and distraction-free reading, Original view follows the reading page, responsive layout down to 940 × 480, render harness in CI | `52c1957`…`4e765a1` | 236 .NET / 180 JVM | included in v0.3.0 (test candidate) |
 | 2027-01-02 | **v0.3.0 pre-release (test candidate)** — TA-MASTER-004 P1 screen-reader extensions + Windows interface corrections | `a7a822b` (tag `v0.3.0`) | 236 .NET / 180 JVM + 238 render checks | published as a pre-release, 4 files + sums verified (`docs/RELEASE-NOTES-0.3.0.md`) |
 | 2027-01-02 | TA-MASTER-004 P0 corrections: push-to-talk release ends capture, clock-based expiry, confirmations bound to the open document, bulk deletion by voice disabled, fail-closed protected fields, on-device Android recognition only | tag `v0.2.1` | 205 .NET / 149 JVM | **v0.2.1 corrected test candidate** (`docs/RELEASE-NOTES-0.2.1.md`) |
+
+### Incremental P4 document intelligence candidate
+
+The Document insights command on both readers provides offline term-ranked
+source excerpts with page/paragraph navigation, explicit OCR-confidence and
+missing-extraction counts, and sampled page openings. It is not a generative
+AI model, a semantic answer, or a complete legal summary. C# and Kotlin core
+tests and platform builds are the engineering gates; physical screen-reader
+acceptance remains open. Vision scene recognition, tutor generation,
+contract comparison, other P4–P7 functionality and platform expansion still
+remain.

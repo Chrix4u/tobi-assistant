@@ -445,3 +445,19 @@ interactively with a keyboard, mouse or screen reader yet.
 - **Something went wrong.** Every error is spoken and displayed; nothing
   fails silently. If a page recognizes poorly, retake the photo with more
   light or import a clearer copy.
+
+
+## Find source passages offline
+
+Open any imported document, then choose **More → Document insights (offline)**.
+Enter a short question or related words, such as `rent payment due`, and choose
+**Find passages**. Results are excerpts of the existing reading text ranked by
+the number of search terms they contain. Each shows the page and paragraph,
+the number of matched terms, and a low-confidence OCR warning where applicable.
+Choose **Open page …, paragraph …** to jump to the exact indexed sentence.
+Use **Page openings** to browse a sample across readable pages. The result
+reports how many pages lack extracted sentences and how many have low OCR
+confidence. It does not generate conclusions or a legal summary, and no search
+result proves that something is absent from the original. No document text is
+uploaded. This feature remains a QA candidate until real device and screen-reader
+acceptance is completed.

@@ -68,9 +68,9 @@ Procedure for the owner (required before calling Braille support accepted):
 
 | # | Step | Expected |
 | --- | --- | --- |
-| B1 | Windows → Braille → Write; hold **F + J** (dots 1 and 4) together and release | The cell ⠉ (c) appears; "c" is spoken |
+| B1 | Windows → Braille → Write; focus Perkins keyboard, then hold **F + J** (dots 1 and 4) together and release | The cell ⠉ (c) appears; "c" is spoken |
 | B2 | Hold **J + K** (dots 4 and 5) together and release | ⠘ appears with an empty print reading (it is a prefix sign); nothing is spoken |
-| B3 | Type "hello" by chords: ⠓ (F+J+K = dots 1,4,5), ⠑ (K = dot 5), ⠇ (D+F+K = 2,4,5), ⠇, ⠕ (J+K = 4,5) | Display shows ⠓⠑⠇⠇⠕; print reading "hello" |
+| B3 | Type "hello" by chords: ⠓ (F+D+K = dots 1,2,5), ⠑ (F+K = 1,5), ⠇ (F+D+S = 1,2,3), ⠇, ⠕ (F+S+K = 1,3,5) | Display shows ⠓⠑⠇⠇⠕; print reading "hello" |
 | B4 | Press Space | A blank cell is added |
 | B5 | Export as BRF and as PEF; open the BRF in a Braille editor (e.g. Duxbury or BrailleBlaster) | Cells match the display; PEF opens as a 40×25 page |
 | B6 | "Convert all my documents" into an empty folder | One `.brf` and one `.pef` per document; the spoken summary reports any unmapped characters |
