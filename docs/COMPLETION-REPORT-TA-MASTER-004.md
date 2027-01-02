@@ -8,11 +8,20 @@ never means **verified on hardware**.
 
 ## 0. Release
 
-**v0.2.1 — corrected pre-release test candidate** (tag `v0.2.1`):
-https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.2.1 — corrects the
-seven P0 findings of the independent review against v0.2.0. Previous releases
-(v0.1.0–v0.2.0) were not modified. Asset hashes are listed at the end of this
-report once the release was downloaded and verified.
+**v0.2.1 — corrected pre-release test candidate** at commit `04a467d`
+(tag `v0.2.1`): https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.2.1
+— corrects the seven P0 findings of the independent review against v0.2.0.
+Five assets, every one downloaded again and hash-verified after publishing:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `Tobi-Assistant-0.2.1-android.apk` (versionCode 6, official key `d829c849…bac4`) | `0fccdb9ccf4a3e1225b48f98a6510ab45456d0b905b1a35f82f27409ff7eeb82` |
+| `Tobi-Assistant-0.2.1-Portable-win-x64.zip` (CI build) | `63dac6a6ca576f0f7ad69ace8de572e6b2f5aaef9c3298711a873588d771d4f3` |
+| `Tobi-Assistant-0.2.1-Setup.exe` (CI build) | `f7481ac8393720f5a06fbe20bada8e8ebaa27062acd52e487c6ffa89a1d5ac48` |
+
+All GitHub Actions workflows (Windows, Android, Security scanning) passed for
+the tag. Previous releases v0.1.0–v0.2.0 are untouched (v0.2.0 re-checked
+after publishing: still a pre-release with its five original assets).
 
 ## 1. Summary by priority
 
