@@ -1,4 +1,21 @@
-# Automated test results — Tobi Assistant 0.1.3 (TA-001B) and 0.2.0 (TA-MASTER-003)
+# Automated test results — Tobi Assistant 0.1.3 (TA-001B), 0.2.0 (TA-MASTER-003) and 0.2.1 (TA-MASTER-004 P0)
+
+**0.2.1 (v0.2.1, corrected test candidate) final numbers:** .NET 205 passed / 1 skipped (liblouis adapter skips itself without liblouis), Android 149/149, lint 0 errors (65 warnings / 5 information = baseline), Windows 0 warnings. APK 58 740 755 B, SHA-256 `0fccdb9ccf4a3e1225b48f98a6510ab45456d0b905b1a35f82f27409ff7eeb82`, versionCode 6, signer cert `d829c849…bac4` (official key), permissions `CAMERA` + `RECORD_AUDIO` (+ the app-private androidx `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, as in 0.2.0).
+
+## 0.2.1 — TA-MASTER-004 P0 corrections (2 January 2027)
+
+Executed after the last source edit, from the repository root. Quoted from the actual runs (`dotnet test`, `gradle :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease`, `dotnet build -c Release -p:EnableWindowsTargeting=true`).
+
+| Area | Added / changed tests | Result |
+| --- | --- | --- |
+| Push-to-talk session (shared core, .NET + Kotlin twin) | 12 + 12: release ends capture, finalising window → partial / nothing heard, 30 s capture limit, cancel ignores late callbacks, superseded session, duplicate error, idle callbacks ignored, lifecycle cancel, final kept while held, blank noise, timed-out session rejects its own callbacks, **race test** (300 rounds × 8 threads calling final/tick/error/cancel concurrently → exactly one outcome) | PASSED |
+| Confirmation gate / engine (.NET + Kotlin twin) | 14 + 15: expiry at 29 999 ms vs 30 001 ms on a monotonic clock with 10 utterances in between, delayed yes, binding to the open document, context change invalidates, `InvalidateConfirmation`, no-document case, bulk deletion disabled (4 phrases), pending blocks other commands, clean yes (6 forms) / clean no (7 forms) / ambiguous replies never confirm (6 forms), `IsConfirmationValidFor`, document/external text rejected, help text | PASSED |
+| Protected-field policy / focus guard (.NET + Kotlin twin) | 6 + 8: `Decide` theory (unknown = protected), nothing allowed before a Safe observation, echo only for the focused control, unmapped focus fails closed, same id re-observed as Unknown, known password, stale text event, reset | PASSED |
+| Existing formatter tests (echo refuses any `IsPassword` node) | unchanged | PASSED |
+| Windows app | compiles against the new engine API; 0 warnings | PASSED (build only — no Windows run) |
+| Android app | compiles; `aapt dump badging`: versionCode 6, `0.2.1`, CAMERA + RECORD_AUDIO; `apksigner verify`: official cert | PASSED (build only — no device run) |
+
+**Not performed:** every manual acceptance row (V1–V17, W12–W15) — the microphone, recogniser, keyboard-hook and focus paths have never been exercised on hardware.
 
 **0.2.0 (v0.2.0, test candidate) final numbers:** .NET 170 passed / 1 skipped (liblouis adapter skips itself without liblouis), Android 121/121, lint 0 errors (65 warnings / 5 information = 0.1.3 baseline), Windows 0 warnings. The 0.2.0 APK: 58 737 803 B, SHA-256 `31bf75a55e55ef0edf1d05703ea84e0191432bc6fc56acdc5c7a3bc83a6cd3f1`, versionCode 5, signer cert `d829c849…bac4` (official key), permissions `CAMERA` + `RECORD_AUDIO` only.
 

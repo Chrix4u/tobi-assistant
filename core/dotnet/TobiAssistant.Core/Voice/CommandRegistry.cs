@@ -86,33 +86,89 @@ public sealed class CommandRegistry
     }
 }
 
-/// <summary>Pending sensitive action: must be confirmed by an explicit yes before it expires.</summary>
+/// <summary>
+/// The situation the command was spoken in. A destructive confirmation is bound to it:
+/// a "delete this document" confirmed while another document is open is not executed.
+/// </summary>
+public sealed record VoiceContext(string? DocumentId)
+{
+    public static readonly VoiceContext None = new((string?)null);
+}
+
+/// <summary>Pending sensitive action: bound to one command and one target, it must be confirmed by an
+/// explicit yes within <see cref="ConfirmationGate.LifetimeMs"/> of monotonic time.</summary>
+public sealed record PendingConfirmation(VoiceCommandId Command, string? Argument, string Prompt, long ExpiresAtMs, string? TargetId);
+
+/// <summary>
+/// Holds at most one pending destructive confirmation. Expiry uses a monotonic clock
+/// (TA-MASTER-004 P0-2): a confirmation that is 30 seconds old is invalid however many
+/// or few utterances were spoken in between.
+/// </summary>
 public sealed class ConfirmationGate
 {
-    public const int LifetimeTicks = 30; // 30 ticks × 1 s
+    public const long LifetimeMs = 30_000;
+    private readonly Func<long> _elapsedMs;
+
+    public ConfirmationGate(Func<long>? elapsedMs = null)
+    {
+        var clock = new MonotonicClock();
+        _elapsedMs = elapsedMs ?? (() => clock.ElapsedMs);
+    }
+
     public PendingConfirmation? Pending { get; private set; }
 
-    public PendingConfirmation Request(VoiceCommand command, string? argument, int nowTick)
+    public PendingConfirmation Request(VoiceCommand command, string? argument, string? targetId)
     {
-        Pending = new PendingConfirmation(command.Id, argument, command.ConfirmationPrompt, nowTick + LifetimeTicks);
+        Pending = new PendingConfirmation(command.Id, argument, command.ConfirmationPrompt, _elapsedMs() + LifetimeMs, targetId);
         return Pending;
     }
 
-    /// <summary>Resolves a reply to the pending confirmation. "Confirm"/"yes"/"yes do it" accept; "no"/"cancel" reject; anything else keeps it pending.</summary>
+    /// <summary>Resolves a reply to the pending confirmation. Only a clean answer counts: "yes", "yes please",
+    /// "confirm", "do it" accept; "no", "no thanks", "cancel" reject. Anything else — including "yes" with other
+    /// words attached — keeps the confirmation pending, so a reply can never confirm a different action.</summary>
     public (bool Resolved, bool Confirmed) Resolve(string utterance)
     {
         if (Pending == null) return (false, false);
-        var text = CommandRegistry.Normalize(utterance).TrimEnd('.', '!', '?').Trim();
-        var yes = text is "yes" or "yes please" or "confirm" or "confirmed" or "do it" or "yes do it" || (text.StartsWith("yes") && text.Length <= 12 && !text.Contains(" no"));
-        if (yes) { Pending = null; return (true, true); }
-        var no = text is "no" or "no thanks" or "cancel" or "don't" or "do not" || text.StartsWith("no ") || text.StartsWith("cancel");
-        if (no) { Pending = null; return (true, false); }
-        return (false, false);
+        var answer = YesNo(utterance);
+        if (answer == null) return (false, false);
+        Pending = null;
+        return (true, answer.Value);
     }
 
-    public void Expire(int nowTick)
+    /// <summary>True when the utterance is a clean answer (yes or no) to a confirmation.</summary>
+    public static bool IsReply(string utterance) => YesNo(utterance) != null;
+
+    private static bool? YesNo(string utterance)
     {
-        if (Pending != null && nowTick >= Pending.ExpiresAtTick) Pending = null;
+        var text = CommandRegistry.Normalize(utterance).TrimEnd('.', '!', '?').Trim();
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return null;
+        if (text is "do it") return true;
+        if (text == "do not" || words[0] == "don't") return false;
+        if (words[0] == "yes" || words[0] == "confirm" || words[0] == "confirmed")
+        {
+            var rest = string.Join(' ', words.Skip(1));
+            if (rest.Length == 0 || rest is "please" or "do it" or "confirm" or "thanks") return true;
+            return null;                                   // "yes, but first …" is not a confirmation
+        }
+        if (words[0] == "no" || words[0] == "cancel") return false;   // anything that starts with no/cancel cancels: the safe side
+        return null;
+    }
+
+    /// <summary>Drops the pending confirmation once its time has passed. Returns true when a confirmation expired.</summary>
+    public bool Expire()
+    {
+        if (Pending != null && _elapsedMs() >= Pending.ExpiresAtMs) { Pending = null; return true; }
+        return false;
+    }
+
+    /// <summary>Invalidates a pending confirmation whose target is no longer the current one.</summary>
+    public bool InvalidateIfTargetChanged(VoiceContext context)
+    {
+        if (Pending == null || string.IsNullOrEmpty(Pending.TargetId)) return false;
+        if (string.Equals(Pending.TargetId, context.DocumentId, StringComparison.Ordinal)) return false;
+        Pending = null;
+        return true;
     }
 
     public void Clear() => Pending = null;
@@ -121,25 +177,47 @@ public sealed class ConfirmationGate
 /// <summary>Turns one microphone transcript into a decision. The only public entry point is <see cref="Submit"/>.</summary>
 public sealed class TobiVoiceEngine
 {
-    private readonly ConfirmationGate _gate = new();
+    private readonly ConfirmationGate _gate;
+
+    public TobiVoiceEngine(Func<long>? elapsedMs = null) => _gate = new ConfirmationGate(elapsedMs);
+    public TobiVoiceEngine(ConfirmationGate gate) => _gate = gate;
+
     public PendingConfirmation? Pending => _gate.Pending;
 
-    /// <summary>Submits an utterance. Untrusted sources are rejected before any parsing happens.</summary>
-    public VoiceIntent Submit(string utterance, VoiceSource source, int nowTick)
+    /// <summary>True when the confirmation for a destructive command is still valid for this context and this moment.</summary>
+    public bool IsConfirmationValidFor(VoiceIntent intent, VoiceContext context) =>
+        intent.WasConfirmation && intent.Confirmed && intent.Command == VoiceCommandId.DeleteDocument &&
+        !string.IsNullOrEmpty(intent.TargetId) && string.Equals(intent.TargetId, context.DocumentId, StringComparison.Ordinal);
+
+    /// <summary>Drops a pending confirmation whose target is no longer the open document. True when one was dropped.</summary>
+    public bool InvalidateConfirmation(VoiceContext context) => _gate.InvalidateIfTargetChanged(context);
+
+    /// <summary>
+    /// Submits an utterance. Untrusted sources are rejected before any parsing happens. A pending
+    /// confirmation is dropped first when it has expired or its target has changed; a yes/no that
+    /// arrives after that is answered with "nothing was done" instead of being treated as a command.
+    /// </summary>
+    public VoiceIntent Submit(string utterance, VoiceSource source, VoiceContext context)
     {
         if (source != VoiceSource.Microphone)
             return new VoiceIntent { Command = VoiceCommandId.None, Rejected = true, SpokenReply = "Ignored: only the microphone can give Tobi commands." };
-        _gate.Expire(nowTick);
+        var invalidated = _gate.InvalidateIfTargetChanged(context);
+        var expired = _gate.Expire();
+        if (invalidated && ConfirmationGate.IsReply(utterance))
+            return new VoiceIntent { Command = VoiceCommandId.None, SpokenReply = "The open document changed, so the confirmation was cancelled. Nothing was done." };
+        if (expired && ConfirmationGate.IsReply(utterance))
+            return new VoiceIntent { Command = VoiceCommandId.None, SpokenReply = "The confirmation expired before you answered, so nothing was done. Say the command again if you still want it." };
 
         // 1. A pending confirmation is answered first — nothing else runs while it is open.
         if (_gate.Pending is { } pendingNow)
         {
-            var pendingId = pendingNow.Command;
+            var pendingCommand = pendingNow.Command;
+            var targetId = pendingNow.TargetId;
             var (resolved, confirmed) = _gate.Resolve(utterance);
             if (resolved)
                 return new VoiceIntent
                 {
-                    Command = pendingId,
+                    Command = pendingCommand, TargetId = targetId,
                     WasConfirmation = true, Confirmed = confirmed, NeedsConfirmation = false,
                     SpokenReply = confirmed ? "Confirmed." : "Cancelled."
                 };
@@ -152,7 +230,12 @@ public sealed class TobiVoiceEngine
         }
 
         // 2. Ordinary command.
-        if (CommandRegistry.Match(utterance) is not { } match) return NotUnderstood();
+        if (CommandRegistry.Match(utterance) is not { } match)
+        {
+            if (expired || invalidated)
+                return new VoiceIntent { Command = VoiceCommandId.None, SpokenReply = "The earlier confirmation is no longer active, so nothing was done. " + NotUnderstood().SpokenReply };
+            return NotUnderstood();
+        }
         var command = CommandRegistry.Find(match.Id)!;
         var intent = new VoiceIntent { Command = match.Id };
         switch (match.Id)
@@ -172,13 +255,23 @@ public sealed class TobiVoiceEngine
             }
             case VoiceCommandId.Help:
             case VoiceCommandId.WhatCanISay:
-                return intent with { SpokenReply = "You can say: " + string.Join(", ", CommandRegistry.Commands.Where(c => !c.Sensitive).Select(c => c.Description)) + ", and, after confirmation, delete this document or delete everything." };
+                return intent with { SpokenReply = "You can say: " + string.Join(", ", CommandRegistry.Commands.Where(c => !c.Sensitive).Select(c => c.Description)) + ", and, after confirmation, delete this document." };
             case VoiceCommandId.DeleteDocument:
-            case VoiceCommandId.DeleteAllData:
             {
-                var pending = _gate.Request(command, match.Tail, nowTick);
-                return intent with { NeedsConfirmation = true, ConfirmationPrompt = pending.Prompt, SpokenReply = pending.Prompt };
+                // Bound to the open document. Without an open document there is nothing to bind to.
+                if (string.IsNullOrEmpty(context.DocumentId))
+                    return intent with { SpokenReply = "No document is open, so there is nothing to delete." };
+                var pending = _gate.Request(command, match.Tail, context.DocumentId);
+                return intent with { NeedsConfirmation = true, TargetId = context.DocumentId, ConfirmationPrompt = pending.Prompt, SpokenReply = pending.Prompt };
             }
+            case VoiceCommandId.DeleteAllData:
+                // TA-MASTER-004 P0-3: bulk deletion by voice is disabled until the complete
+                // confirmation mechanism has been verified. The user is told where to do it instead.
+                return intent with
+                {
+                    Command = VoiceCommandId.None, NeedsConfirmation = false,
+                    SpokenReply = "Deleting everything by voice is not available. To delete all documents, open Settings, Privacy, and choose Delete all data."
+                };
             default:
                 return intent;
         }

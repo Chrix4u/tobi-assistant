@@ -280,6 +280,12 @@
     <string name="voice_needs_offline_language">The speech recognizer on this phone needs the internet for this language. Tobi never uses the network — install an offline speech language in Android settings.</string>
     <string name="voice_error_start">The microphone could not be started.</string>
     <string name="voice_error_generic">Speech recognition stopped with an error.</string>
+    <string name="voice_needs_on_device">Tobi Voice is not available on this phone. It uses only on-device speech recognition (Android 12 or later with the offline speech model installed) and never the network.</string>
+    <string name="voice_cancelled">Voice command cancelled.</string>
+    <string name="voice_capture_timeout">Nothing was heard before the 30 second limit. Hold the talk button, speak, then release.</string>
+    <string name="voice_confirmation_cancelled">The open document changed, so the pending confirmation was cancelled.</string>
+    <string name="voice_permission_granted">Microphone permission granted. Hold the talk button, speak, then release.</string>
+    <string name="voice_bulk_delete_disabled">Deleting everything by voice is not available. To delete all documents, open Settings, Privacy, and choose Delete all data.</string>
     <string name="voice_no_such_page" tools:ignore="PluralsCandidate">There is no page %1$d. This document has %2$d pages.</string>
     <string name="voice_speed">Speech speed %1$.2f.</string>
     <string name="voice_muted_screen">Screen reader speech muted until the next item.</string>

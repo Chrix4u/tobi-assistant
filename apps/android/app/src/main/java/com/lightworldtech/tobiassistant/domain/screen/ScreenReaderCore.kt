@@ -265,7 +265,9 @@ object ScreenReaderFormatter {
     fun describeFocus(node: AccessibilityNode, verbosity: Verbosity, punctuation: PunctuationMode): String {
         val parts = mutableListOf<String>()
         if (node.isPassword) {
-            parts.add("password edit")
+            // TA-MASTER-004 P0-4: also reached for a node whose password status could not be
+            // established (fail closed) — announced as protected, never read.
+            parts.add(if (node.role == AccessibilityRole.UNKNOWN) "protected element" else "password edit")
             if (!node.name.isNullOrBlank()) parts.add(node.name.trim())
             if (!node.isEnabled) parts.add("dimmed")
             return parts.joinToString(", ")
@@ -343,7 +345,7 @@ object ScreenReaderFormatter {
      * nothing should be spoken (echo off, protected field, controls). */
     fun echoCharacter(c: Char, focused: AccessibilityNode, mode: EchoMode): String? {
         if (mode == EchoMode.OFF) return null
-        if (focused.role == AccessibilityRole.EDITABLE_TEXT && focused.isPassword) return null
+        if (focused.isPassword) return null
         if (c.isISOControl() && c != '\n' && c != '\r' && c != '\t') return null
         return when (c) {
             ' ' -> "space"
@@ -358,7 +360,7 @@ object ScreenReaderFormatter {
      * is being typed (never persisted). */
     fun echoWord(currentWord: String?, focused: AccessibilityNode, mode: EchoMode): String? {
         if (mode == EchoMode.OFF || mode == EchoMode.CHARACTERS) return null
-        if (focused.role == AccessibilityRole.EDITABLE_TEXT && focused.isPassword) return null
+        if (focused.isPassword) return null
         if (currentWord.isNullOrBlank()) return null
         return currentWord.trim()
     }

@@ -1,0 +1,83 @@
+# Completion report — TA-MASTER-004 (as of 2 January 2027)
+
+For the chief architect: what was actually implemented under TA-MASTER-004,
+how it was verified, where it was pushed, and what is **not** done. Every
+statement below is backed by code, a test, a build log or a commit in this
+repository. Status words are used strictly: **implemented and unit-tested**
+never means **verified on hardware**.
+
+## 0. Release
+
+**v0.2.1 — corrected pre-release test candidate** (tag `v0.2.1`):
+https://github.com/Chrix4u/tobi-assistant/releases/tag/v0.2.1 — corrects the
+seven P0 findings of the independent review against v0.2.0. Previous releases
+(v0.1.0–v0.2.0) were not modified. Asset hashes are listed at the end of this
+report once the release was downloaded and verified.
+
+## 1. Summary by priority
+
+| Priority | Directive | Status |
+| --- | --- | --- |
+| **P0** | Correct the independent review findings (7 items) | **Implemented, unit-tested on both platforms, published as v0.2.1 (test candidate).** Not yet exercised with a microphone or screen reader on hardware. |
+| P1 | Strengthen the system-wide screen reader (review cursor, notifications, startup behaviour, gestures, browser/Office navigation…) | **Not started.** Next after v0.2.1. |
+| P2 | Complete Braille (liblouis strategy, Grade 2, math, Braille-to-text, displays, BRF/PEF validation, Ghanaian tables) | **Not started.** Needs the owner's licence decision on bundling liblouis (LGPL-2.1+) before any distribution — no third-party component was added. |
+| P3 | Tobi Vision / Accessibility Lens | **Not started.** Needs an on-device model decision; external AI would be optional and specifically authorised. |
+| P4 | Tobi AI and Tobi Learn | **Not started.** |
+| P5 | Tobi Work and Connect | **Not started.** |
+| P6 | Tobi Navigate and Education Edition | **Not started.** |
+| P7 | Platform expansion (macOS / iOS) | **Not started.** `docs/PLATFORM-EXPANSION.md` holds the architecture only; no code. |
+
+The directive's closing "Verification and delivery" section arrived truncated in
+this session; the standing TA-MASTER-003 rules were applied (commit and push
+each completed milestone, honest status, no mock interfaces or documentation
+substituted for running code, never describe untested capabilities as
+production-ready).
+
+## 2. P0 — what was corrected (all in shared core + both adapters)
+
+| # | Finding | Correction | Tests (.NET / Kotlin) |
+| --- | --- | --- | --- |
+| P0-1 | Releasing the talk button did not end microphone capture (Android `stopListening()` was empty; Windows only changed a flag) | New shared `PushToTalkSession` state machine: open → finalizing → idle. Release calls the platform stop at once (`SpeechRecognizer.stopListening()` / `RecognizeAsyncCancel()` + `SetInputToNull()`); 2.5 s finalising window; **30 s capture limit** closes the microphone itself; cancel on new press / leaving the reader / `ON_PAUSE`/`ON_STOP` / window closing / disposal; every recogniser callback tagged with its session id so stale callbacks are ignored; thread-safe, completes exactly once. Android no longer opens the microphone after the permission dialog without a hold. | 12 / 12 (incl. 300-round × 8-thread race) |
+| P0-2 | Confirmation expiry counted commands instead of time | `ConfirmationGate` uses a monotonic clock (`Stopwatch` / `System.nanoTime`): 30 s, independent of how many utterances were spoken. A late yes is told the confirmation expired. | 14 / 15 (engine suite) |
+| P0-3 | Destructive confirmations were not bound to the resource; bulk deletion by voice | `VoiceContext` carries the open document id; a pending `DeleteDocument` is bound to it (`TargetId`); opening/closing a document withdraws it (`SetContext`/`invalidateConfirmation`); executors run a delete only when `IsConfirmationValidFor(intent, currentContext)`. Only a **clean** yes/no counts. **`DeleteAllData` is understood but refused** on both platforms; the executors refuse it too. Help text no longer lists it. | same suite |
+| P0-4 | Windows protected-field handling could reuse stale focus information | `ProtectedFieldPolicy` + `FocusGuard` (shared core). Password status is read first and alone; unreadable ⇒ treated as protected, nothing else fetched. A failed focus event fails closed. **Every keystroke re-probes the focused control**; echo only when probe and guard agree on the same unprotected control; caret text only for the focused unprotected control, re-established per event; status re-read after a value. Echo moved off the keyboard hook thread (1 s staleness drop). | 6 / 8 (+ existing formatter tests) |
+| P0-5 | "Offline" recognition on Android was a preference flag | Controller uses only `createOnDeviceSpeechRecognizer` (API 31+, verified with `isOnDeviceRecognitionAvailable`); no network recogniser, no `EXTRA_PREFER_OFFLINE`; clear unavailable state otherwise; missing offline model reported. | Build + strings; behaviour needs a device (row V16) |
+| P0-6 | Test cancellation, delayed confirmation, focus races, backgrounding, unexpected callbacks | Covered by the suites above (lifecycle cancel, superseded sessions, late/duplicate/idle callbacks, capture timeout, delayed yes, context change, stale focus events, concurrent completion). | 205 .NET passed / 1 skipped; 149 JVM passed |
+| P0-7 | Publish v0.2.1 as a corrected test candidate without altering previous releases | Done — see §0. v0.2.0 and earlier untouched. | assets downloaded and hashed after publishing |
+
+## 3. Verification (numbers from the actual runs — `docs/TEST-RESULTS.md`)
+
+| Check | Result |
+| --- | --- |
+| .NET core unit tests | **205 passed, 1 skipped** (liblouis adapter skips itself; +35 since 0.2.0) |
+| Android JVM unit tests | **149/149** (+28 since 0.2.0) |
+| Android lint | **0 errors**; 65 warnings / 5 information (baseline unchanged) |
+| Android release APK | built with the official key: versionCode 6, `0.2.1`, cert `d829c849…bac4`, permissions CAMERA + RECORD_AUDIO |
+| Windows build (cross-built from Linux) | **0 warnings, 0 errors** |
+| Manual acceptance (microphone, recogniser, keyboard hook, focus) | **NOT PERFORMED** |
+
+## 4. What is NOT done (no placeholders shipped)
+
+- No P1–P7 functionality was implemented in this release. Nothing in the
+  repository claims otherwise (`docs/CAPABILITY-MATRIX.md`).
+- Voice bulk deletion is **disabled**, not verified — it stays disabled until
+  the complete confirmation mechanism has been exercised on hardware.
+- No microphone, recogniser, keyboard-hook or focus path has been run on a
+  real Windows PC or Android phone. All of it is a test candidate.
+- Liblouis is still not bundled; no licence decision was taken on the owner's
+  behalf.
+
+## 5. Open acceptance gates (owner's device runs)
+
+| Rows | Where |
+| --- | --- |
+| V1–V17 (push-to-talk release, limits, cancel, binding, bulk deletion refused, on-device-only availability) | `docs/VOICE-COMMANDS.md` §5 |
+| W12–W15 (fail-closed echo, unreadable focus, hide-password toggle, fast typing) | `docs/SCREEN-READER-EVALUATION.md` §9 |
+| All earlier rows (W1–W11, A1–A11, B/V/F/M, §1C) | unchanged, still open |
+
+## 6. Documents added or revised
+
+`docs/RELEASE-NOTES-0.2.1.md` (new), `docs/VOICE-COMMANDS.md` (revised),
+`docs/SCREEN-READER-EVALUATION.md` §9 (new), `docs/TEST-RESULTS.md`,
+`docs/CAPABILITY-MATRIX.md`, `docs/KNOWN-LIMITATIONS.md` #35,
+`docs/USER-GUIDE.md` (Tobi Voice section), this report.

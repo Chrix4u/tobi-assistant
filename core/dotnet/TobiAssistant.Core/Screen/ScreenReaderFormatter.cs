@@ -76,7 +76,9 @@ public static class ScreenReaderFormatter
 
         if (node.IsPassword)
         {
-            parts.Add("password edit");
+            // TA-MASTER-004 P0-4: also reached for an element whose password status could not be
+            // established (fail closed) — it is announced as protected, never read.
+            parts.Add(node.Role == AccessibilityRole.Unknown ? "protected element" : "password edit");
             if (!string.IsNullOrWhiteSpace(node.Name)) parts.Add(node.Name!.Trim());
             if (!node.IsEnabled) parts.Add("dimmed");
             return string.Join(", ", parts);
@@ -194,7 +196,7 @@ public static class ScreenReaderFormatter
     public static string? EchoCharacter(char c, AccessibilityNode focused, EchoMode mode)
     {
         if (mode == EchoMode.Off) return null;
-        if (focused.Role == AccessibilityRole.EditableText && focused.IsPassword) return null; // protected
+        if (focused.IsPassword) return null; // protected — whatever the role (fail closed)
         if (char.IsControl(c) && c != '\n' && c != '\r' && c != '\t') return null;
         return c switch
         {
@@ -216,7 +218,7 @@ public static class ScreenReaderFormatter
     public static string? EchoWord(string? currentWord, AccessibilityNode focused, EchoMode mode)
     {
         if (mode is EchoMode.Off or EchoMode.Characters) return null;
-        if (focused.Role == AccessibilityRole.EditableText && focused.IsPassword) return null; // protected
+        if (focused.IsPassword) return null; // protected — whatever the role (fail closed)
         if (string.IsNullOrWhiteSpace(currentWord)) return null;
         return currentWord.Trim();
     }

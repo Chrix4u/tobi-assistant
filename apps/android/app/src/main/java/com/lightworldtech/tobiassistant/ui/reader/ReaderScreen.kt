@@ -79,6 +79,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lightworldtech.tobiassistant.R
@@ -100,6 +103,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.DisposableEffect
 import com.lightworldtech.tobiassistant.domain.voice.VoiceCommandId
+import com.lightworldtech.tobiassistant.domain.voice.VoiceContext
 import com.lightworldtech.tobiassistant.voice.PushToTalkController
 
 /** A paragraph plus the global range of its sentences and its layout kind. */
@@ -236,6 +240,21 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
                     // TA-006: push-to-talk voice commands — Tobi listens only while this is held.
                     val voice = remember { PushToTalkController(app) }
                     DisposableEffect(Unit) { onDispose { voice.dispose() } }
+                    // TA-MASTER-004 P0-1: leaving the screen or sending the app to the background
+                    // closes the microphone and discards the unfinished utterance.
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    DisposableEffect(lifecycleOwner, voice) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            when (event) {
+                                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> voice.cancel()
+                                else -> {}
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    }
+                    // TA-MASTER-004 P0-3: a destructive voice confirmation is bound to this document.
+                    val voiceDocument = VoiceContext(documentId.toString())
                     var wasPlayingBeforeTalk by remember { mutableStateOf(false) }
                     val scope = rememberCoroutineScope()
                     voice.duck = {
@@ -280,19 +299,18 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
                                 app.speaker.speakAnnouncement(app.getString(R.string.voice_stop_screen_hint), interrupt = true)
                                 com.lightworldtech.tobiassistant.ui.settings.openAccessibilitySettings(app)
                             }
-                            VoiceCommandId.DELETE_DOCUMENT -> if (intent.wasConfirmation && intent.confirmed) scope.launch {
+                            VoiceCommandId.DELETE_DOCUMENT -> if (voice.engine.isConfirmationValidFor(intent, voiceDocument)) scope.launch {
                                 app.documents.deleteDocument(documentId)
                                 onBack()
                             }
-                            VoiceCommandId.DELETE_ALL_DATA -> if (intent.wasConfirmation && intent.confirmed) scope.launch {
-                                app.documents.deleteAllData()
-                                onGoHome()
-                            }
+                            VoiceCommandId.DELETE_ALL_DATA -> vm.sayStatus(app.getString(R.string.voice_bulk_delete_disabled))
                             else -> {}
                         }
                     }
                     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                        if (granted) voice.startListening()
+                        // The finger is no longer on the button after the permission dialog: the
+                        // microphone is never opened without a hold (TA-MASTER-004 P0-1).
+                        if (granted) vm.sayStatus(app.getString(R.string.voice_permission_granted))
                         else vm.sayStatus(app.getString(R.string.voice_no_permission))
                     }
                     Box(
@@ -302,7 +320,7 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     awaitFirstDown()
-                                    if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) voice.startListening()
+                                    if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) voice.startListening(voiceDocument)
                                     else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                                     waitForUpOrCancellation()
                                     voice.stopListening()

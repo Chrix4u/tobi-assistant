@@ -15,7 +15,8 @@ public enum VoiceCommandId
     Search,
     // Tobi Screen
     MuteScreenReader, StopScreenReader,
-    // sensitive — always need an explicit confirmation
+    // sensitive — always need an explicit confirmation bound to one resource.
+    // DeleteAllData is understood but refused (disabled) until bulk deletion is verified.
     DeleteDocument, DeleteAllData,
     // meta
     Cancel, Help, WhatCanISay,
@@ -47,8 +48,8 @@ public sealed record VoiceIntent
     public string? ConfirmationPrompt { get; init; }
     public bool WasConfirmation { get; init; }
     public bool Confirmed { get; init; }
+    /// <summary>TA-MASTER-004 P0-3: the exact resource a destructive command was bound to (document id).</summary>
+    public string? TargetId { get; init; }
     public string? SpokenReply { get; init; }        // what Tobi should say back
     public bool Rejected { get; init; }              // untrusted source or not understood
 }
-
-public sealed record PendingConfirmation(VoiceCommandId Command, string? Argument, string Prompt, int ExpiresAtTick);

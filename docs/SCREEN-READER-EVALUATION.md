@@ -176,3 +176,36 @@ acceptance pending".
 - On Android, Tobi's gestures follow the TalkBack conventions (swipe
   right/left = next/previous by default in TalkBack; Tobi uses them for
   headings) — a known divergence to revisit with the pilot user.
+
+## 9. 0.2.1 hardening — fail-closed protected fields (TA-MASTER-004 P0-4)
+
+The independent review found that the Windows adapter trusted a cached flag
+(`_focusedIsPassword`) that was written only when a focus event could be mapped
+in full. If the next focus event failed (element vanished, access denied, a
+slow provider), keyboard echo went on using the previous control's status — so
+a password box reached without a usable focus event could, in principle, have
+been echoed character by character. Corrected as follows (shared core +
+adapter; covered by 12 .NET and 8 Kotlin tests):
+
+| Situation | Before 0.2.1 | Since 0.2.1 |
+| --- | --- | --- |
+| A control's password status cannot be read | the whole mapping failed; the previous control's status stayed in force | `ProtectedFieldPolicy.Decide(statusKnown: false, …)` = **Unknown**, treated exactly like a known password field: nothing is fetched (not even the label), the node is announced "protected element", never read, never echoed |
+| Focus event fails after a normal edit field | echo continued for the previous (unprotected) status | `FocusGuard.Observe(null, Unknown)` — echo and text reading stay off until a later observation proves the focused control unprotected |
+| Focus moves without a (processed) focus event | echo trusted the last known status | **every keystroke re-establishes the control that has focus at that moment** (`AutomationElement.FocusedElement`) and echoes only when that probe and the focus guard agree on the very same unprotected control; the half-typed word is discarded otherwise |
+| Caret/selection events of a subscribed edit control | read as long as the subscription existed | the control's status is re-read on every event and it must still be the focused, unprotected control — a control that turns into a password field (a "hide password" toggle) is no longer read |
+| A control becomes a password field between the status read and the value read | value already fetched | the status is read again *after* the value; if it changed, the value is discarded |
+| Echo formatter | refused only `EditableText && IsPassword` nodes | refuses any `IsPassword` node, whatever its role |
+| Slow accessibility provider during echo | the probe ran inside the low-level keyboard hook (Windows removes hooks that answer late) | keystrokes are queued and echoed from a dedicated thread; keys that waited more than 1 s are dropped, never replayed |
+
+Not changed: no keystroke log, no history, no persistence — the only state is
+the half-typed word, which is cleared on every focus change and now also on
+every refused keystroke.
+
+### Additional Windows acceptance rows (NOT YET PERFORMED)
+
+| # | Step | Expected |
+| --- | --- | --- |
+| W12 | Type in a normal edit field (echo on), then click a password field and type immediately | The first keystrokes in the password field are never echoed, even if the screen reader has not announced the password field yet |
+| W13 | Type in a normal field, press Alt+Tab to a window that does not respond to accessibility requests, keep typing | No echo while the focused control cannot be established; echo returns when a readable control is focused |
+| W14 | On a login form with a "show password" toggle: focus the password field, toggle show, type, toggle hide, type | Nothing typed after "hide" is echoed or read as caret text |
+| W15 | Type quickly (10 keys/s) in Notepad for a minute with echo on | Echo keeps up; the hook is never removed by Windows (echo does not stop permanently) |

@@ -178,6 +178,20 @@ are marked accordingly.
     push-to-talk). It is requested only when the talk button is first held,
     the microphone is open only while the button is held, nothing is recorded,
     and the app still has no internet permission.
+35. **0.2.1 corrections (TA-MASTER-004 P0), unit-tested but not yet tried on
+    hardware:** releasing the talk button now ends microphone capture on both
+    platforms (before 0.2.1 the Android `stopListening()` did nothing and
+    Windows only changed the button state); confirmations expire by a monotonic
+    clock after 30 s instead of after a count of commands; a delete
+    confirmation is bound to the document that was open and is withdrawn when
+    another document is opened; **deleting everything by voice is disabled**
+    until the complete confirmation mechanism has been verified on a device;
+    the Windows screen reader treats a control whose password status cannot be
+    read as a password field and re-checks the focused control for every
+    keystroke before echoing it; Android Tobi Voice uses only the **on-device**
+    recogniser (Android 12+ with the offline speech model) and is unavailable
+    otherwise — there is no network fallback. None of these paths has been
+    exercised with a microphone yet (`docs/VOICE-COMMANDS.md` §5, rows V1–V17).
 
 ## Document formats and access notes (TA-008 / TA-011)
 

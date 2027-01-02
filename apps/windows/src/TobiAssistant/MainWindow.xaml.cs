@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using TobiAssistant.Core.Voice;
 using Microsoft.Win32;
 using TobiAssistant.Windows.Services;
 using TobiAssistant.Windows.Views;
@@ -49,7 +51,8 @@ public partial class MainWindow : Window
         // TA-006: voice intents from the push-to-talk service.
         _services.VoiceIntentReceived += ExecuteVoiceIntent;
         _services.Voice.Status += message => SetStatus(message, speak: false);
-        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F9 && !_services.Voice.IsListening) { _services.Voice.StartListening(); e.Handled = true; } };
+        // Push-to-talk (TA-MASTER-004 P0-1): F9 held = microphone open, F9 released = microphone closed.
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F9 && !_services.Voice.IsListening) { _services.Voice.StartListening(CurrentVoiceContext()); e.Handled = true; } };
         PreviewKeyUp += (_, e) => { if (e.Key == System.Windows.Input.Key.F9) { _services.Voice.StopListening(); e.Handled = true; } };
 
         // TA-002: Tobi Screen resumes at launch when the user previously
@@ -77,65 +80,83 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- TA-006 Tobi Voice
 
+    /// <summary>The document that is open right now; destructive voice confirmations are bound to it.</summary>
+    private VoiceContext CurrentVoiceContext() => new(_openDocumentId > 0 ? DocumentKey(_openDocumentId) : null);
+    private static string DocumentKey(long id) => id.ToString(CultureInfo.InvariantCulture);
+
     private void TalkButton_Down(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        _services.Voice.StartListening();
+        _services.Voice.StartListening(CurrentVoiceContext());
         TalkButton.CaptureMouse();
     }
 
     private void TalkButton_Up(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        _services.Voice.StopListening();
+        _services.Voice.StopListening();          // releases the microphone
         TalkButton.ReleaseMouseCapture();
     }
 
-    /// <summary>Keyboard/switch users: activating the button starts one utterance (ends by itself after speech).</summary>
+    /// <summary>Keyboard/switch users who cannot hold a button: the first activation starts listening,
+    /// the second one releases the microphone (the 30 second limit also closes it).</summary>
     private void TalkButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_services.Voice.IsListening) _services.Voice.StartListening();
+        if (_services.Voice.IsListening) _services.Voice.StopListening();
+        else _services.Voice.StartListening(CurrentVoiceContext());
     }
 
-    /// <summary>Executes a voice intent. Sensitive intents arrive here only after the engine confirmed them.</summary>
+    /// <summary>Executes a voice intent. Destructive intents arrive here only after the engine
+    /// confirmed them; the engine's decision is re-checked here against the document that is open now.</summary>
     public void ExecuteVoiceIntent(TobiAssistant.Core.Voice.VoiceIntent intent)
     {
-        if (intent.Command == TobiAssistant.Core.Voice.VoiceCommandId.None) return;
+        if (intent.Command == VoiceCommandId.None) return;
         if (intent.WasConfirmation && !intent.Confirmed) return;
         var reader = NavHost.Content as ReaderView;
         switch (intent.Command)
         {
-            case TobiAssistant.Core.Voice.VoiceCommandId.GoHome: ShowHome(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.OpenDocuments: ShowDocuments(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.OpenSettings: ShowSettings(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.OpenHelp: ShowHelp(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.OpenBraille: ShowBraille(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.SpeakFaster:
-            case TobiAssistant.Core.Voice.VoiceCommandId.SpeakSlower:
-                AdjustSpeechRate(intent.Command == TobiAssistant.Core.Voice.VoiceCommandId.SpeakFaster ? 0.15 : -0.15);
+            case VoiceCommandId.GoHome: ShowHome(); break;
+            case VoiceCommandId.OpenDocuments: ShowDocuments(); break;
+            case VoiceCommandId.OpenSettings: ShowSettings(); break;
+            case VoiceCommandId.OpenHelp: ShowHelp(); break;
+            case VoiceCommandId.OpenBraille: ShowBraille(); break;
+            case VoiceCommandId.SpeakFaster:
+            case VoiceCommandId.SpeakSlower:
+                AdjustSpeechRate(intent.Command == VoiceCommandId.SpeakFaster ? 0.15 : -0.15);
                 break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.MuteScreenReader: _services.Screen.ToggleMute(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.StopScreenReader: _services.Screen.Stop(); break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.DeleteAllData:
-                if (intent.WasConfirmation && intent.Confirmed)
-                {
-                    var report = _services.Library.DeleteAllData();
-                    SetStatus(report.FilesFailedToDelete > 0 ? $"Deleted everything except {report.FilesFailedToDelete} files that could not be removed." : "All documents and data deleted.");
-                    ShowHome();
-                }
+            case VoiceCommandId.MuteScreenReader: _services.Screen.ToggleMute(); break;
+            case VoiceCommandId.StopScreenReader: _services.Screen.Stop(); break;
+            case VoiceCommandId.DeleteAllData:
+                // TA-MASTER-004 P0-3: bulk deletion by voice is disabled. The engine never produces this
+                // intent; if one ever arrived it would be refused here too, not executed.
+                SetStatus("Deleting everything by voice is not available. Open Settings, Privacy, to delete all data.");
                 break;
-            case TobiAssistant.Core.Voice.VoiceCommandId.DeleteDocument:
-                if (intent.WasConfirmation && intent.Confirmed && _openDocumentId > 0)
-                {
-                    var id = _openDocumentId;
-                    _services.Library.DeleteDocument(id);
-                    SetStatus("Document deleted.");
-                    CloseReader();
-                }
+            case VoiceCommandId.DeleteDocument:
+                DeleteDocumentByVoice(intent);
                 break;
             default:
                 if (reader == null || !reader.ExecuteVoice(intent.Command, intent.Argument))
                     SetStatus("That command works while a document is open.");
                 break;
         }
+    }
+
+    /// <summary>
+    /// TA-MASTER-004 P0-3: a voice deletion runs only when the engine confirmed exactly this
+    /// command for exactly the document that is open at this moment. The confirmation is bound
+    /// to the document id that was open when "delete this document" was spoken; if another
+    /// document (or no document) is open now, nothing is deleted.
+    /// </summary>
+    private void DeleteDocumentByVoice(VoiceIntent intent)
+    {
+        var context = CurrentVoiceContext();
+        if (!_services.Voice.Engine.IsConfirmationValidFor(intent, context))
+        {
+            SetStatus("The confirmation does not match the open document, so nothing was deleted.");
+            return;
+        }
+        var id = _openDocumentId;
+        _services.Library.DeleteDocument(id);
+        SetStatus("Document deleted.");
+        CloseReader();
     }
 
     private void AdjustSpeechRate(double delta)
@@ -149,6 +170,7 @@ public partial class MainWindow : Window
     {
         _services.Speaker.StopReading();
         _openDocumentId = documentId;
+        _services.Voice.SetContext(CurrentVoiceContext());   // a confirmation bound to another document is dropped
         Navigate(new ReaderView(this, _services, documentId), NavReader);
     }
 
@@ -156,6 +178,7 @@ public partial class MainWindow : Window
     public void CloseReader()
     {
         _openDocumentId = -1;
+        _services.Voice.SetContext(CurrentVoiceContext());
         NavReader.IsEnabled = false;
         ShowDocuments();
     }
@@ -198,5 +221,6 @@ public partial class MainWindow : Window
     private void MainWindow_OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
     {
         _services.Speaker.StopReading();
+        _services.Voice.CancelListening();   // TA-MASTER-004 P0-1: the microphone closes with the window
     }
 }

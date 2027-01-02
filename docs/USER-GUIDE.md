@@ -115,11 +115,19 @@ paragraph, previous paragraph, next page, previous page, page three, read page
 five, search for contract terms, faster, slower, repeat, documents, settings,
 help, braille, what can I say.
 
-**Deleting by voice needs two steps.** "Delete everything" or "delete this
-document" makes Tobi ask you to confirm. Say **yes** to go ahead or **no** to
-cancel. Anything else does nothing, and the question closes after 30 seconds.
+**Deleting by voice needs two steps** (since 0.2.1). "Delete this document"
+makes Tobi ask you to confirm. Say **yes** to go ahead or **no** to cancel.
+Anything else does nothing, and the question closes after 30 seconds. The
+question is only about the document that was open when you asked: if you open
+another document first, the question is withdrawn and nothing is deleted.
+**Deleting everything by voice is not available** — use Settings, Privacy,
+"Delete all data" instead.
 Instructions written inside a document are never treated as commands, and Tobi
-pauses its own voice before it listens.
+pauses its own voice before it listens. The microphone is open only while you
+hold the talk button: release it and Tobi stops listening at once. If you hold
+it for 30 seconds without releasing, Tobi closes the microphone by itself.
+On Android, Tobi Voice needs Android 12 or later with the phone's offline
+speech model installed; on other phones Tobi says so and does not listen.
 
 ## Braille — write, translate and learn (test candidate, after 0.1.3)
 

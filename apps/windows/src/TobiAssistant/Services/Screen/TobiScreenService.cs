@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -24,6 +25,10 @@ namespace TobiAssistant.Windows.Services.Screen;
 /// Safety commitments implemented here:
 ///  - runs ONLY after explicit user consent (Settings → Tobi Screen);
 ///  - password fields are never read (UIA IsPasswordProperty) and never echoed;
+///    when a control's password status cannot be established the control is
+///    treated as protected (TA-MASTER-004 P0-4: fail closed), and keyboard
+///    echo re-checks the focused control for every single keystroke instead of
+///    trusting an earlier focus event;
 ///  - keyboard echo is computed per keystroke and discarded — there is no
 ///    keystroke log, buffer history or persistence of any kind;
 ///  - emergency mute (Ctrl+Alt+M) and exit (Ctrl+Alt+X) chords always work;
@@ -48,7 +53,15 @@ public sealed class TobiScreenService : IDisposable
 
     // transient echo state — in memory only, cleared on focus change
     private readonly StringBuilder _wordBuffer = new();
-    private volatile bool _focusedIsPassword;
+    // TA-MASTER-004 P0-4: the focused control and its protection. Fail closed: nothing is
+    // echoed or read until a focus observation proves the control is not protected, and
+    // a control whose password status cannot be established counts as protected.
+    private readonly FocusGuard _focusGuard = new();
+    // Keystrokes are echoed off the hook thread: a slow accessibility provider must never
+    // stall the low-level hook (Windows removes hooks that answer too slowly).
+    private BlockingCollection<(uint Vk, long QueuedAtMs)>? _echoQueue;
+    private Thread? _echoThread;
+    private static long NowMs => Environment.TickCount64;
     private bool _muted;
     private bool _coexistenceWarned;
 
@@ -128,6 +141,8 @@ public sealed class TobiScreenService : IDisposable
         StopMessageThread();
         _scheduler.Clear();
         _speaker.StopAnnouncements();
+        _focusGuard.Reset();
+        UnsubscribeTextEvents();
         _wordBuffer.Clear();
         if (!string.IsNullOrEmpty(reason)) _speaker.Say(reason);
         _status?.Invoke(reason);
@@ -196,31 +211,42 @@ public sealed class TobiScreenService : IDisposable
         try
         {
             var element = AutomationElement.FocusedElement;
-            if (element == null) return;
-            var node = Map(element);
-            _focusedIsPassword = node.IsPassword;
+            if (element == null) { FailClosed(); return; }
+            var (node, protection) = MapDetailed(element);
+            // The guard only remembers what this observation established; a control whose
+            // password status could not be read is Unknown and nothing is echoed or read in it.
+            _focusGuard.Observe(node.Id, protection);
             lock (_lock) _wordBuffer.Clear(); // echo state never crosses controls
-            SubscribeTextEvents(element, node);
+            if (protection != FocusProtection.Safe) UnsubscribeTextEvents();
+            else SubscribeTextEvents(element, node);
             var s = _settings();
             var text = ScreenReaderFormatter.DescribeFocus(node, ParseVerbosity(s.ScreenVerbosity), ParsePunctuation(s.ScreenPunctuation));
             Announce(text, SpeechPriority.Focus, dedupKey: $"{node.Role}:{node.Name}");
         }
-        catch (ElementNotAvailableException) { }
-        catch (Exception) { /* accessibility must never crash the host app */ }
+        catch (Exception) { FailClosed(); /* accessibility must never crash the host app */ }
+    }
+
+    /// <summary>
+    /// The focused control could not be established (element vanished, access denied,
+    /// provider failure). Stale knowledge about the previous control must not survive:
+    /// echo and text reading stay off until a later observation proves them safe.
+    /// </summary>
+    private void FailClosed()
+    {
+        _focusGuard.Observe(null, FocusProtection.Unknown);
+        UnsubscribeTextEvents();
+        lock (_lock) _wordBuffer.Clear();
     }
 
     private AutomationElement? _textSubscribed;
 
     private void SubscribeTextEvents(AutomationElement element, AccessibilityNode node)
     {
-        // Caret and selection announcements for editable text (TA-002).
+        // Caret and selection announcements for editable text (TA-002) — never for a
+        // protected or unknown control.
         try
         {
-            if (_textSubscribed != null)
-            {
-                Automation.RemoveAutomationEventHandler(TextPattern.TextSelectionChangedEvent, _textSubscribed, OnTextSelectionChanged);
-                _textSubscribed = null;
-            }
+            UnsubscribeTextEvents();
             if (node.Role == AccessibilityRole.EditableText && !node.IsPassword)
             {
                 Automation.AddAutomationEventHandler(TextPattern.TextSelectionChangedEvent, element, TreeScope.Element, OnTextSelectionChanged);
@@ -230,13 +256,31 @@ public sealed class TobiScreenService : IDisposable
         catch { }
     }
 
+    private void UnsubscribeTextEvents()
+    {
+        try
+        {
+            if (_textSubscribed != null)
+                Automation.RemoveAutomationEventHandler(TextPattern.TextSelectionChangedEvent, _textSubscribed, OnTextSelectionChanged);
+        }
+        catch { }
+        _textSubscribed = null;
+    }
+
     private void OnTextSelectionChanged(object sender, AutomationEventArgs e)
     {
-        if (!IsActive || _focusedIsPassword) return;
+        if (!IsActive || _muted) return;
         try
         {
             var element = sender as AutomationElement;
-            if (element == null || !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return;
+            if (element == null) return;
+            // TA-MASTER-004 P0-4: re-establish the control's status for every event. A control can
+            // turn into a password field after the subscription (a "hide password" toggle), and a
+            // focus event may have been lost — the text is only read while this exact control is
+            // the focused, unprotected control.
+            var (node, protection) = MapDetailed(element, withValue: false);
+            if (protection != FocusProtection.Safe || !_focusGuard.CanReadText(node.Id)) return;
+            if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return;
             var textPattern = (TextPattern)pattern;
             var ranges = textPattern.GetSelection();
             if (ranges.Length == 0) return;
@@ -291,21 +335,59 @@ public sealed class TobiScreenService : IDisposable
     // ------------------------------------------------------------ node mapping
 
     /// <summary>Maps a UIA element onto the platform-neutral node. A password
-    /// element's value is NEVER fetched.</summary>
-    public static AccessibilityNode Map(AutomationElement element)
+    /// element's value is NEVER fetched; an element whose password status cannot be
+    /// established is reported as protected (fail closed).</summary>
+    public static AccessibilityNode Map(AutomationElement element) => MapDetailed(element).Node;
+
+    /// <summary>
+    /// TA-MASTER-004 P0-4: maps a UIA element and reports how its protection was established.
+    /// The password status is read first and on its own. If it cannot be read, nothing else is
+    /// fetched: the element is reported as protected and the caller must not echo into it or
+    /// read from it. For a known unprotected element the status is read a second time AFTER the
+    /// value, so a control that turns into a password field in between never exposes its value.
+    /// </summary>
+    public static (AccessibilityNode Node, FocusProtection Protection) MapDetailed(AutomationElement element, bool withValue = true)
     {
+        string id;
+        try { id = string.Join('.', element.GetRuntimeId()); }
+        catch { id = "unavailable"; }
+
+        bool statusKnown = true, isPassword = false;
+        try { isPassword = element.Current.IsPassword; }
+        catch { statusKnown = false; }
+        var protection = ProtectedFieldPolicy.Decide(statusKnown, isPassword);
+        if (protection != FocusProtection.Safe)
+        {
+            // Known password field: its label may be spoken, its value is never fetched.
+            // Unknown status: not even the label is read.
+            var protectedNode = new AccessibilityNode { Id = id, IsPassword = true };
+            if (protection == FocusProtection.Protected)
+            {
+                try
+                {
+                    var c = element.Current;
+                    protectedNode = protectedNode with { Role = MapRole(c.ControlType), Name = c.Name, IsEnabled = c.IsEnabled, Description = c.HelpText };
+                }
+                catch { }
+            }
+            return (protectedNode, protection);
+        }
+
         var current = element.Current;
         var role = MapRole(current.ControlType);
-        var isPassword = current.IsPassword;
         string? value = null;
-        if (!isPassword && role is AccessibilityRole.EditableText or AccessibilityRole.Slider)
+        if (withValue && role is AccessibilityRole.EditableText or AccessibilityRole.Slider)
         {
             try
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var vp))
+                {
                     value = ((ValuePattern)vp).Current.Value;
+                    // Re-check afterwards: a control that became a password field meanwhile keeps its value private.
+                    if (element.Current.IsPassword) { value = null; isPassword = true; }
+                }
             }
-            catch { }
+            catch { value = null; }
         }
         bool? isChecked = null;
         try
@@ -333,9 +415,9 @@ public sealed class TobiScreenService : IDisposable
             }
         }
         catch { }
-        return new AccessibilityNode
+        var node = new AccessibilityNode
         {
-            Id = string.Join('.', element.GetRuntimeId()),
+            Id = id,
             Role = role,
             Name = current.Name,
             Value = value,
@@ -345,6 +427,8 @@ public sealed class TobiScreenService : IDisposable
             IsChecked = isChecked,
             HeadingLevel = heading
         };
+        if (isPassword) return (node with { Value = null, IsPassword = true }, FocusProtection.Protected);
+        return (node, FocusProtection.Safe);
     }
 
     public static AccessibilityRole MapRole(ControlType type) => type == null ? AccessibilityRole.Unknown : type.ProgrammaticName switch
@@ -385,7 +469,9 @@ public sealed class TobiScreenService : IDisposable
 
         AccessibilityNode Build(AutomationElement e, int depth)
         {
-            var node = Map(e);
+            AccessibilityNode node;
+            try { node = Map(e); }
+            catch { node = new AccessibilityNode { Id = "unavailable", IsPassword = true }; }   // fail closed
             if (depth >= maxDepth || count >= maxNodes) return node;
             var children = new List<AccessibilityNode>();
             try
@@ -675,7 +761,7 @@ public sealed class TobiScreenService : IDisposable
         return (modifiers, vk);
     }
 
-    // ---- keyboard echo: WH_KEYBOARD_LL, transient, never persisted ----
+    // ---- keyboard echo: WH_KEYBOARD_LL, transient, never persisted, re-validated per keystroke ----
 
     private static readonly HashSet<int> ModifierKeys = new()
     {
@@ -691,6 +777,9 @@ public sealed class TobiScreenService : IDisposable
         if (_messageThread == null) return;
         try
         {
+            _echoQueue = new BlockingCollection<(uint Vk, long QueuedAtMs)>();
+            _echoThread = new Thread(EchoLoop) { IsBackground = true, Name = "TobiScreen-echo" };
+            _echoThread.Start();
             _source?.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
             {
                 _keyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, KeyboardHookProc, GetModuleHandle(null), 0);
@@ -703,16 +792,51 @@ public sealed class TobiScreenService : IDisposable
     {
         try { if (_keyboardHook != IntPtr.Zero) UnhookWindowsHookEx(_keyboardHook); } catch { }
         _keyboardHook = IntPtr.Zero;
+        var queue = _echoQueue;
+        try { queue?.CompleteAdding(); } catch { }
+        try { _echoThread?.Join(TimeSpan.FromSeconds(2)); } catch { }
+        _echoThread = null;
+        try { queue?.Dispose(); } catch { }
+        _echoQueue = null;
+        lock (_lock) _wordBuffer.Clear();
     }
 
     private IntPtr KeyboardHookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
+        // The hook only queues the key code and returns immediately; the accessibility
+        // calls happen on the echo thread.
         if (nCode >= 0 && (wParam.ToInt32() == WM_KEYDOWN || wParam.ToInt32() == WM_SYSKEYDOWN))
         {
             var vkCode = Marshal.ReadInt32(lParam);
-            EchoKey((uint)vkCode);
+            try { _echoQueue?.TryAdd(((uint)vkCode, NowMs)); } catch { }
         }
         return CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
+    }
+
+    private void EchoLoop()
+    {
+        var queue = _echoQueue;
+        if (queue == null) return;
+        foreach (var (vk, queuedAt) in queue.GetConsumingEnumerable())
+        {
+            // Keys that waited behind a slow provider are stale: they are dropped, not replayed.
+            if (NowMs - queuedAt > 1000) continue;
+            try { EchoKey(vk); }
+            catch { /* echo is best-effort and must never crash the thread */ }
+        }
+    }
+
+    /// <summary>The control that has focus right now, or Unknown when that cannot be established.</summary>
+    private static (string? Id, FocusProtection Protection) ProbeFocus()
+    {
+        try
+        {
+            var element = AutomationElement.FocusedElement;
+            if (element == null) return (null, FocusProtection.Unknown);
+            var (node, protection) = MapDetailed(element, withValue: false);
+            return (node.Id, protection);
+        }
+        catch { return (null, FocusProtection.Unknown); }
     }
 
     /// <summary>
@@ -724,10 +848,23 @@ public sealed class TobiScreenService : IDisposable
     /// </summary>
     private void EchoKey(uint vk)
     {
-        if (!IsActive || _muted || _focusedIsPassword) return;
+        if (!IsActive || _muted) return;
         var mode = ParseEcho(_settings().ScreenEcho);
         if (mode == EchoMode.Off) return;
         if (ModifierKeys.Contains((int)vk)) return; // Shift/Ctrl/Alt/Win/lock keys never echo
+
+        // TA-MASTER-004 P0-4: the control that has focus is re-established for EVERY keystroke.
+        // A focus event can be lost or arrive late, so the last focus observation is never
+        // trusted on its own: echo only happens when this probe and the focus guard agree that
+        // the very same unprotected control is focused. Anything else fails closed and the
+        // half-typed word is discarded so it can never leak into another control.
+        var (focusedId, protection) = ProbeFocus();
+        _focusGuard.Observe(focusedId, protection);
+        if (!_focusGuard.CanEcho(focusedId))
+        {
+            lock (_lock) _wordBuffer.Clear();
+            return;
+        }
 
         char c;
         if (vk == 0x08) c = '\b';
@@ -744,7 +881,7 @@ public sealed class TobiScreenService : IDisposable
             c = sb[0];
         }
 
-        var focused = new AccessibilityNode { Id = "focused", Role = AccessibilityRole.EditableText, IsPassword = _focusedIsPassword };
+        var focused = new AccessibilityNode { Id = focusedId ?? "focused", Role = AccessibilityRole.EditableText, IsPassword = false };
         var punctuation = ParsePunctuation(_settings().ScreenPunctuation);
 
         if (mode is EchoMode.Characters or EchoMode.CharactersAndWords)
