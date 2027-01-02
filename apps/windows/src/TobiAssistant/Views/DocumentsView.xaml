@@ -39,7 +39,7 @@
         <WrapPanel Grid.Row="2" x:Name="FilterRow" Margin="4,0,4,8">
             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                 <TextBlock Text="Type:" VerticalAlignment="Center"/>
-                <ComboBox x:Name="TypeFilter" Width="150" SelectionChanged="Filter_Changed"
+                <ComboBox x:Name="TypeFilter" MinWidth="150" svc:NoWrapText.Scope="True" SelectionChanged="Filter_Changed"
                           AutomationProperties.Name="Filter by document type">
                     <ComboBoxItem Content="All" IsSelected="True" Tag="all"/>
                     <ComboBoxItem Content="PDFs" Tag="pdf"/>
@@ -48,7 +48,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                 <TextBlock Text="Status:" VerticalAlignment="Center"/>
-                <ComboBox x:Name="StatusFilter" Width="150" SelectionChanged="Filter_Changed"
+                <ComboBox x:Name="StatusFilter" MinWidth="150" svc:NoWrapText.Scope="True" SelectionChanged="Filter_Changed"
                           AutomationProperties.Name="Filter by reading status">
                     <ComboBoxItem Content="Any" IsSelected="True" Tag=""/>
                     <ComboBoxItem Content="Unread" Tag="unread"/>
@@ -58,7 +58,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                 <TextBlock Text="Sort:" VerticalAlignment="Center"/>
-                <ComboBox x:Name="SortBy" Width="170" SelectionChanged="Filter_Changed"
+                <ComboBox x:Name="SortBy" MinWidth="170" svc:NoWrapText.Scope="True" SelectionChanged="Filter_Changed"
                           AutomationProperties.Name="Sort documents">
                     <ComboBoxItem Content="Recently read" IsSelected="True" Tag="recently_read"/>
                     <ComboBoxItem Content="Title" Tag="title"/>
@@ -82,31 +82,31 @@
             <WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,24,4">
                     <TextBlock Text="Imported from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="ImportFrom" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="ImportFrom" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Imported on or after"
                                 AutomationProperties.HelpText="Only documents imported on or after this date"/>
                     <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="ImportTo" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="ImportTo" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Imported on or before"
                                 AutomationProperties.HelpText="Only documents imported on or before this date (inclusive)"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,24,4">
                     <TextBlock Text="Last opened from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="OpenedFrom" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="OpenedFrom" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Last opened on or after"
                                 AutomationProperties.HelpText="Only documents last opened on or after this date"/>
                     <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="OpenedTo" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="OpenedTo" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Last opened on or before"
                                 AutomationProperties.HelpText="Only documents last opened on or before this date (inclusive)"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <TextBlock Text="Read on from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="ReadFrom" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="ReadFrom" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Actually read on or after"
                                 AutomationProperties.HelpText="Only documents actually read (speech started) on or after this date"/>
                     <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
-                    <DatePicker x:Name="ReadTo" svc:NoWrapText.Scope="True"
+                    <DatePicker x:Name="ReadTo" svc:NoWrapText.Scope="True" SelectedDateChanged="Filter_Changed"
                                 AutomationProperties.Name="Actually read on or before"
                                 AutomationProperties.HelpText="Only documents actually read on or before this date (inclusive)"/>
                 </StackPanel>

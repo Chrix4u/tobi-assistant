@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Globalization;
 using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -31,6 +32,7 @@ public partial class DocumentsView : UserControl
         InitializeComponent();
         _window = window;
         _services = services;
+        Loaded += (_, _) => ApplyDatePlaceholders();
         // §5: 300 ms debounce — typing stays responsive on huge libraries.
         _searchDebounce = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -180,7 +182,23 @@ public partial class DocumentsView : UserControl
     private void Filter_Changed(object sender, RoutedEventArgs e)
     {
         if (DocumentList == null) return;
+        ApplyDatePlaceholders();      // WPF rewrites the placeholder whenever a picker is emptied
         _ = ReloadAsync();
+    }
+
+    /// <summary>
+    /// The accessible help text of every date field ends with the date format of the
+    /// current region, so a screen-reader user hears how to type a date. (The visible
+    /// placeholder is shortened by the template; see DateWatermarkConverter.)
+    /// </summary>
+    private void ApplyDatePlaceholders()
+    {
+        var format = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern;
+        foreach (var picker in new[] { ImportFrom, ImportTo, OpenedFrom, OpenedTo, ReadFrom, ReadTo })
+        {
+            if (System.Windows.Automation.AutomationProperties.GetHelpText(picker) is { Length: > 0 } help && !help.Contains("format"))
+                System.Windows.Automation.AutomationProperties.SetHelpText(picker, help + $" Type a date in the format {format}.");
+        }
     }
 
     /// <summary>Shows or hides the reading-date filters and announces the new state.</summary>

@@ -67,6 +67,8 @@ public partial class ReaderView : UserControl
         LoadDocument();
         SpeedSlider.Value = _services.Settings.Settings.SpeechRate;
         UpdateSpeedLabel();
+        // the view width is only known once the Original panel is laid out: fit then
+        OriginalScroll.SizeChanged += (_, _) => { if (!_originalZoomedByUser && OriginalImage.Source != null) FitOriginalToWidth(); };
         // UI correction 3: the user's panel choices are remembered.
         SetPlaybackCollapsed(_services.Settings.Settings.ReaderPlaybackCollapsed, announce: false);
         SetOriginalControlsCollapsed(_services.Settings.Settings.ReaderOriginalControlsCollapsed, announce: false);
@@ -505,7 +507,8 @@ public partial class ReaderView : UserControl
         OriginalImage.Height = _originalBitmap.Height;
         OriginalCanvasHost.Width = _originalBitmap.Width;
         OriginalCanvasHost.Height = _originalBitmap.Height;
-        ApplyOriginalScale();
+        if (!_originalZoomedByUser) FitOriginalToWidth();     // may be a no-op before the first layout
+        else ApplyOriginalScale();
         RefreshOriginalHighlight();
     }
 
@@ -646,24 +649,42 @@ public partial class ReaderView : UserControl
 
     private void DistractionFree_Click(object sender, RoutedEventArgs e) => SetDistractionFree(false, announce: true);
 
+    /// <summary>False until the user zooms: until then every page opens fitting the view width.</summary>
+    private bool _originalZoomedByUser;
+
+    /// <summary>
+    /// The original page used to open at its raw pixel size (up to 2200 px wide), so most of
+    /// it was clipped behind a horizontal scrollbar. Until the user zooms, each page is scaled
+    /// to the width of the view (UI correction 5); "Fit page" returns to that behaviour.
+    /// </summary>
+    private void FitOriginalToWidth()
+    {
+        if (OriginalImage.Width <= 0 || OriginalScroll.ViewportWidth <= 40) return;
+        _originalScale = Math.Max(0.25, Math.Min(5.0, (OriginalScroll.ViewportWidth - 24) / OriginalImage.Width));
+        ApplyOriginalScale();
+    }
+
+    /// <summary>The scale currently applied to the original page (for UI regression checks).</summary>
+    public double OriginalViewScale => _originalScale;
+
     private void ZoomIn_Click(object sender, RoutedEventArgs e)
     {
+        _originalZoomedByUser = true;
         _originalScale = Math.Min(5.0, _originalScale * 1.25);
         ApplyOriginalScale();
     }
 
     private void ZoomOut_Click(object sender, RoutedEventArgs e)
     {
+        _originalZoomedByUser = true;
         _originalScale = Math.Max(0.25, _originalScale / 1.25);
         ApplyOriginalScale();
     }
 
     private void ZoomFit_Click(object sender, RoutedEventArgs e)
     {
-        if (OriginalScroll.ViewportWidth > 0 && OriginalImage.Width > 0)
-            _originalScale = Math.Max(0.25, Math.Min(5.0,
-                OriginalScroll.ViewportWidth / (OriginalImage.Width + 24)));
-        ApplyOriginalScale();
+        _originalZoomedByUser = false;
+        FitOriginalToWidth();
     }
 
     private void OriginalScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)

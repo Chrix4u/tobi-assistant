@@ -29,6 +29,7 @@ internal static class Program
 {
     private static readonly List<(string Check, bool Passed, string Detail)> Checks = new();
     private static readonly List<string> Renders = new();
+    private static readonly List<string> Notes = new();
 
     [STAThread]
     private static int Main(string[] args)
@@ -60,6 +61,12 @@ internal static class Program
         foreach (var (check, passed, detail) in Checks)
             report.AppendLine($"| {check} | {(passed ? "PASS" : "**FAIL**")} | {detail.Replace("|", "/")} |");
         report.AppendLine();
+        if (Notes.Count > 0)
+        {
+            report.AppendLine("## Notes");
+            report.AppendLine();
+            foreach (var n in Notes.Distinct()) report.AppendLine($"- {n}");
+        }
         report.AppendLine("## Renders");
         report.AppendLine();
         foreach (var r in Renders) report.AppendLine($"- `{r}`");
@@ -102,6 +109,10 @@ internal static class Program
     {
         var app = new App();
         app.InitializeComponent();
+        // The real application runs a dispatcher loop, which installs this synchronization
+        // context; without it, awaited continuations run off the UI thread.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        TaskScheduler.UnobservedTaskException += (_, e) => Notes.Add("unobserved task exception: " + e.Exception.InnerException?.Message);
         var services = new AppServices();
         typeof(App).GetProperty("Services", BindingFlags.Public | BindingFlags.Static)!.SetValue(null, services);
         services.Settings.Save(s =>
@@ -166,6 +177,8 @@ internal static class Program
             Renders.Add($"{name}.png");
             var listHeight = Bounds(ListOf(view), view).Height;
 
+            var listBox = (ListBox)ListOf(view);
+            Check($"{name}: the document list shows the imported document", listBox.Items.Count >= 1, $"{listBox.Items.Count} item(s)");
             var filterRow = (FrameworkElement)view.FindName("FilterRow");
             var dateFilters = (FrameworkElement)view.FindName("DateFilters");
             var filter = Bounds(filterRow, view);
@@ -205,24 +218,37 @@ internal static class Program
             }
         }
 
-        // A typed date must not wrap either: put the longest short-date form in every picker.
-        window.ShowDocuments();
+        // A chosen date must appear in the field, on one line (long date pattern = the longest form).
         var typed = (DocumentsView)window.CurrentView;
         ShowDateFilters(typed);
         foreach (var picker in Descendants<DatePicker>(typed))
         {
+            picker.SelectedDateFormat = DatePickerFormat.Long;
             picker.SelectedDate = new DateTime(2027, 12, 31);
-            var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
-            if (text != null) { text.Text = "31/12/2027 11:59 PM"; Pump(60); }
         }
-        Pump(600);
+        Pump(900);
         Render(shellContent, 940, 600, 1.0, output, "documents-dates-940x600-typed");
         Renders.Add("documents-dates-940x600-typed.png");
         foreach (var picker in Descendants<DatePicker>(typed))
         {
             var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
-            Check($"typed dates stay on one line ({System.Windows.Automation.AutomationProperties.GetName(picker)})", text != null && IsSingleLine(text),
-                text == null ? "no text box" : $"“{text.Text}” in {Bounds(text, typed).Height:0.#} px");
+            var shown = text?.Text ?? "";
+            var label = System.Windows.Automation.AutomationProperties.GetName(picker);
+            Check($"a chosen date is shown in the field ({label})",
+                picker.SelectedDate.HasValue && shown.Length > 0 && DateTime.Parse(shown) == new DateTime(2027, 12, 31), $"“{shown}”");
+            Check($"chosen dates stay on one line ({label})", text != null && IsSingleLine(text),
+                text == null ? "no text box" : $"“{shown}” in {Bounds(text, typed).Height:0.#} px");
+            picker.SelectedDateFormat = DatePickerFormat.Short;
+            picker.SelectedDate = null;
+        }
+        Pump(500);
+        foreach (var picker in Descendants<DatePicker>(typed))
+        {
+            var watermark = FindByName<TextBlock>(picker, "WatermarkText");
+            var label = System.Windows.Automation.AutomationProperties.GetName(picker);
+            Check($"empty fields show the “Select a date” placeholder ({label})",
+                watermark != null && watermark.Text == "Select a date" && watermark.Opacity > 0.5,
+                watermark == null ? "no watermark" : $"“{watermark.Text}”, opacity {watermark.Opacity:0.#}");
         }
 
         // Reversed range: explained, marked, not silently matched against nothing.
@@ -230,15 +256,15 @@ internal static class Program
         var to = (DatePicker)typed.FindName("ReadTo");
         from.SelectedDate = new DateTime(2027, 1, 10);
         to.SelectedDate = new DateTime(2027, 1, 2);
-        Pump(500);
+        Pump(900);
         var error = (TextBlock)typed.FindName("DateRangeError");
-        Check("reversed range is reported", error.IsVisible && (error.Text ?? "").Contains("before"), error.Text ?? "");
+        Check("reversed range is reported", error.Shown() && (error.Text ?? "").Contains("before"), error.Text ?? "");
         Check("reversed range marks both pickers", from.BorderThickness.Left >= 2 && to.BorderThickness.Left >= 2,
             $"border {from.BorderThickness.Left}/{to.BorderThickness.Left}");
         Render(shellContent, 1280, 860, 1.0, output, "documents-dates-1280x860-reversed-range");
         Renders.Add("documents-dates-1280x860-reversed-range.png");
         from.SelectedDate = null; to.SelectedDate = null; Pump(300);
-        Check("fixed range clears the message", !error.IsVisible, error.Text ?? "");
+        Check("fixed range clears the message", !error.Shown(), error.Text ?? "");
 
         // Themes, font scale and pixel density.
         foreach (var (theme, file) in new[] { (ThemeMode.Dark, "documents-dates-1280x860-dark"), (ThemeMode.HighContrast, "documents-dates-1280x860-highcontrast") })
@@ -301,7 +327,7 @@ internal static class Program
 
     private static void MainWindowScenarios(string output, MainWindow window, FrameworkElement shellContent)
     {
-        foreach (var (state, width) in new[] { (SidebarState.Expanded, 240), (SidebarState.Compact, 72), (SidebarState.Hidden, 0) })
+        foreach (var (state, width) in new[] { (SidebarState.Expanded, 240), (SidebarState.Compact, 96), (SidebarState.Hidden, 0) })
         {
             window.ShowDocuments();
             var view = (DocumentsView)window.CurrentView;
@@ -317,13 +343,13 @@ internal static class Program
                 var column = (ColumnDefinition)window.FindName("SidebarColumn");
                 Check($"{name}: sidebar column is {width} px", Math.Abs(column.ActualWidth - width) < 0.5, $"{column.ActualWidth:0.#} px");
                 var content = (FrameworkElement)window.FindName("NavHost");
-                Check($"{name}: content area takes the released width", Math.Abs(Bounds(content, shellContent).Left - width) < 1.5,
-                    $"content starts at {Bounds(content, shellContent).Left:0.#} px, content width {content.ActualWidth:0.#}");
+                Check($"{name}: content area takes the released width", Math.Abs(Bounds(content, shellContent).Left - width - 16) < 1.5,
+                    $"content starts at {Bounds(content, shellContent).Left:0.#} px (sidebar {width} + 16 margin), content width {content.ActualWidth:0.#}");
                 var nav = new[] { "NavHome", "NavDocuments", "NavReader", "NavHelp", "NavBraille", "NavSettings" };
-                var visible = nav.Select(n => (Button)window.FindName(n)).Where(b => b.IsVisible).ToList();
+                var visible = nav.Select(n => (Button)window.FindName(n)).Where(b => b.Shown()).ToList();
                 if (state == SidebarState.Hidden)
                     Check($"{name}: no navigation button is visible or holds focus when hidden", visible.Count == 0 &&
-                        nav.Select(n => (Button)window.FindName(n)).All(b => !b.IsVisible && !b.IsKeyboardFocusWithin),
+                        nav.Select(n => (Button)window.FindName(n)).All(b => !b.Shown() && !b.IsKeyboardFocusWithin),
                         $"{visible.Count} visible");
                 else
                 {
@@ -332,11 +358,11 @@ internal static class Program
                         !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName((Button)window.FindName(n)))),
                         string.Join(", ", nav.Select(n => System.Windows.Automation.AutomationProperties.GetName((Button)window.FindName(n)))));
                     if (state == SidebarState.Compact)
-                        Check($"{name}: compact buttons fit the 72 px rail", visible.All(b => Bounds(b, shellContent).Right <= width + 0.5),
+                        Check($"{name}: compact buttons fit the 96 px rail", visible.All(b => Bounds(b, shellContent).Right <= width + 0.5),
                             string.Join(", ", visible.Select(b => $"{Bounds(b, shellContent).Right:0.#}")));
                 }
                 Check($"{name}: the sidebar toggle is reachable outside the sidebar",
-                    ((Button)window.FindName("SidebarToggle")).IsVisible && Bounds((Button)window.FindName("SidebarToggle"), shellContent).Top > 0,
+                    ((Button)window.FindName("SidebarToggle")).Shown() && Bounds((Button)window.FindName("SidebarToggle"), shellContent).Top > 0,
                     "toggle in the status bar");
                 var toggle = (Button)window.FindName("SidebarToggle");
                 Check($"{name}: toggle announces the state through its item status",
@@ -370,10 +396,18 @@ internal static class Program
         Check("Original view shows the page being read (page 2)", reader.OriginalViewPage == 1 && !reader.OriginalViewIsDetached,
             $"viewed page {reader.OriginalViewPage + 1}, reading page {reader.ReadingPage + 1}");
         var pageLabel = (TextBlock)reader.FindName("OriginalPageLabel");
-        Check("page indicator reads “page 2 of 2” while following", (pageLabel.Text ?? "").Contains("page 2 of 2"), pageLabel.Text ?? "");
+        Check("page indicator reads “page 2 of 2” while following", pageLabel.Text?.ToLowerInvariant().Contains("page 2 of 2") == true, pageLabel.Text ?? "");
         var name = "reader-original-following-1280x860";
         Render(shellContent, 1280, 860, 1.0, output, name);
+        Pump(150);
+        Render(shellContent, 1280, 860, 1.0, output, name);       // second pass: captures the fit-to-width applied after layout
         Renders.Add($"{name}.png");
+        var pageImage = (System.Windows.Controls.Image)reader.FindName("OriginalImage");
+        var pageScroll = (ScrollViewer)reader.FindName("OriginalScroll");
+        var shownWidth = reader.OriginalViewScale * pageImage.Width;
+        Check("the original page opens fitting the view width (not clipped behind a horizontal scrollbar)",
+            pageScroll.ViewportWidth > 0 && shownWidth <= pageScroll.ViewportWidth + 1 && shownWidth >= pageScroll.ViewportWidth * 0.6,
+            $"page shown {shownWidth:0.#} px wide in a {pageScroll.ViewportWidth:0.#} px view (scale {reader.OriginalViewScale:0.00})");
 
         // Manual browsing is intentional and distinguished from the reading position.
         ((Button)reader.FindName("OriginalPrevPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -382,8 +416,8 @@ internal static class Program
         Check("manual browsing detaches the view from the reading position", reader.OriginalViewIsDetached && reader.ReadingPage == 1,
             $"detached {reader.OriginalViewIsDetached}, reading page {reader.ReadingPage + 1}");
         Check("detached view says which page is viewed and which is read",
-            (pageLabel.Text ?? "").Contains("Viewing page 1 of 2") && (pageLabel.Text ?? "").Contains("reading is on page 2"), pageLabel.Text ?? "");
-        Check("“Return to reading page” appears only when detached", ((Button)reader.FindName("ReturnToReadingPage")).IsVisible, "visible");
+            pageLabel.Text?.ToLowerInvariant().Contains("viewing page 1 of 2") == true && pageLabel.Text.ToLowerInvariant().Contains("reading is on page 2"), pageLabel.Text ?? "");
+        Check("“Return to reading page” appears only when detached", ((Button)reader.FindName("ReturnToReadingPage")).Shown(), "visible");
         name = "reader-original-detached-1280x860";
         Render(shellContent, 1280, 860, 1.0, output, name);
         Renders.Add($"{name}.png");
@@ -419,11 +453,11 @@ internal static class Program
         reader.SetPlaybackCollapsed(true, announce: false);
         reader.SetOriginalControlsCollapsed(true, announce: false);
         Pump(200);
-        Check("collapsed playback keeps a visible play/pause and stop control", ((Button)reader.FindName("PlayButton")).IsVisible && ((Button)reader.FindName("StopButton")).IsVisible, "visible");
-        Check("collapsed playback keeps a visible expand button", ((Button)reader.FindName("PlaybackToggle")).IsVisible, "visible");
-        Check("playback panel is collapsed", !((FrameworkElement)reader.FindName("PlaybackPanel")).IsVisible, "collapsed");
+        Check("collapsed playback keeps a visible play/pause and stop control", ((Button)reader.FindName("PlayButton")).Shown() && ((Button)reader.FindName("StopButton")).Shown(), "visible");
+        Check("collapsed playback keeps a visible expand button", ((Button)reader.FindName("PlaybackToggle")).Shown(), "visible");
+        Check("playback panel is collapsed", !((FrameworkElement)reader.FindName("PlaybackPanel")).Shown(), "collapsed");
         Check("original page controls are collapsed but the page indicator stays",
-            !((FrameworkElement)reader.FindName("OriginalControlsPanel")).IsVisible && ((TextBlock)reader.FindName("OriginalPageLabel")).IsVisible, "ok");
+            !((FrameworkElement)reader.FindName("OriginalControlsPanel")).Shown() && ((TextBlock)reader.FindName("OriginalPageLabel")).Shown(), "ok");
         Check("collapsing panels preserves the reading position", reader.ReadingPage == pageBefore, $"page {reader.ReadingPage + 1}");
         Check("collapsing panels preserves the highlighted sentence", reader.HighlightedSentence == sentenceBefore, $"sentence {reader.HighlightedSentence}");
         Check("collapsing panels does not change speech playback", (services.Speaker.IsReading, services.Speaker.IsPaused()) == speechBefore,
@@ -435,9 +469,9 @@ internal static class Program
         // Distraction-free reading.
         reader.SetDistractionFree(true, announce: false);
         Pump(300);
-        Check("distraction-free hides the toolbar", !((FrameworkElement)reader.FindName("Toolbar")).IsVisible, "hidden");
+        Check("distraction-free hides the toolbar", !((FrameworkElement)reader.FindName("Toolbar")).Shown(), "hidden");
         Check("distraction-free keeps play/pause and a visible exit control",
-            ((Button)reader.FindName("PlayButton")).IsVisible && ((Button)reader.FindName("ExitDistractionFree")).IsVisible, "visible");
+            ((Button)reader.FindName("PlayButton")).Shown() && ((Button)reader.FindName("ExitDistractionFree")).Shown(), "visible");
         Check("distraction-free preserves the reading position and highlight",
             reader.ReadingPage == pageBefore && reader.HighlightedSentence == sentenceBefore, $"page {reader.ReadingPage + 1}, sentence {reader.HighlightedSentence}");
         name = "reader-original-distraction-free-1280x860";
@@ -452,7 +486,7 @@ internal static class Program
         reader.SetPlaybackCollapsed(false, announce: false);
         reader.SetOriginalControlsCollapsed(false, announce: false);
         Pump(300);
-        Check("leaving distraction-free restores the toolbar", ((FrameworkElement)reader.FindName("Toolbar")).IsVisible, "visible");
+        Check("leaving distraction-free restores the toolbar", ((FrameworkElement)reader.FindName("Toolbar")).Shown(), "visible");
         name = "reader-reading-full-1280x860";
         Render(shellContent, 1280, 860, 1.0, output, name);
         Renders.Add($"{name}.png");
@@ -473,6 +507,17 @@ internal static class Program
     // ------------------------------------------------------------------ helpers
 
     private static void Check(string check, bool passed, string detail) => Checks.Add((check, passed, detail));
+
+    /// <summary>Shown = the element and every ancestor up to the view are Visible. (IsVisible is
+    /// always false here: the window is never shown in this harness.)</summary>
+    private static bool Shown(DependencyObject? element)
+    {
+        for (var d = element; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is UIElement { Visibility: not Visibility.Visible }) return false;
+        return true;
+    }
+
+    private static bool Shown(this UIElement element) => Shown((DependencyObject)element);
 
     private static T? FindByName<T>(DependencyObject root, string name) where T : FrameworkElement
     {

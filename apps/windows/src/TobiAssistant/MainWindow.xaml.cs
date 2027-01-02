@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using TobiAssistant.Core.Reading;
 using TobiAssistant.Core.Voice;
 using Microsoft.Win32;
@@ -151,7 +152,7 @@ public partial class MainWindow : Window
         var expanded = state == SidebarState.Expanded;
         var hidden = state == SidebarState.Hidden;
 
-        SidebarColumn.Width = new GridLength(state switch { SidebarState.Expanded => 240, SidebarState.Compact => 72, _ => 0 });
+        SidebarColumn.Width = new GridLength(state switch { SidebarState.Expanded => 240, SidebarState.Compact => 96, _ => 0 });
         Sidebar.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
         BrandPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         SidebarFooter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -162,8 +163,17 @@ public partial class MainWindow : Window
         {
             var button = buttons[i];
             var (full, brief) = NavLabels[i];
-            var label = expanded ? full : brief;
-            if (!Equals(button.Content, label)) button.Content = label;
+            if (expanded)
+            {
+                // full text with its access key (the underscore is drawn as Alt+key by WPF)
+                if (!Equals(button.Content, full)) button.Content = full;
+            }
+            else
+            {
+                // short label on ONE line (AccessText keeps the access key working)
+                if (button.Content is not AccessText { Text: var t } || t != brief)
+                    button.Content = new AccessText { Text = brief, TextWrapping = TextWrapping.NoWrap, TextAlignment = TextAlignment.Center };
+            }
             button.Padding = expanded ? new Thickness(16, 10, 16, 10) : new Thickness(4, 10, 4, 10);
             button.HorizontalContentAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Center;
             button.FontSize = expanded ? 17 : 14;
