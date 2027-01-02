@@ -211,7 +211,10 @@ class TobiSpeaker(private val context: Context) {
 
             override fun onDone(utteranceId: String?) {
                 when {
-                    utteranceId == null -> _state.value = SpeechState.Ready
+                    utteranceId == null -> {
+                        _state.value = SpeechState.Ready
+                        onAnnouncementCompleted?.invoke()
+                    }
                     utteranceId.startsWith("test:") -> {
                         lastTestResult = TestResult.Completed
                         _state.value = SpeechState.Ready
@@ -234,7 +237,12 @@ class TobiSpeaker(private val context: Context) {
                         // report the canonical sentence id to the reader
                         onUtteranceDone?.invoke("sent:$gen:$sentence")
                     }
-                    else -> _state.value = SpeechState.Ready
+                    else -> {
+                        _state.value = SpeechState.Ready
+                        // TA-003: announcements ("status:" ids) report completion so
+                        // the screen-reader scheduler can advance its queue.
+                        if (utteranceId.startsWith("status:")) onAnnouncementCompleted?.invoke()
+                    }
                 }
             }
 
@@ -596,6 +604,23 @@ class TobiSpeaker(private val context: Context) {
             SpeechOutcome.Blocked(BlockReason.EngineFailed)
         }
     }
+
+    /** TA-003: screen-reader announcement. [interrupt] flushes whatever is
+     * speaking (preemption); otherwise the message queues additively. */
+    fun speakAnnouncement(text: String, interrupt: Boolean) {
+        val engine = tts ?: return
+        if (languageMissing) return
+        try {
+            engine.speak(
+                text, if (interrupt) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                null, "status:${System.nanoTime()}"
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Set by the screen-reader scheduler: an announcement finished speaking. */
+    var onAnnouncementCompleted: (() -> Unit)? = null
 
     /** Brief status message; never flushes active reading (queued additively). */
     fun speakStatus(text: String) {

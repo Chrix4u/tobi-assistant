@@ -1,5 +1,12 @@
 # Implementation roadmap
 
+> **Note (2 January 2027):** the active plan is the TA-MASTER-003 directive,
+> whose milestone numbers differ from the original TA-001…TA-006 scheme below
+> (TA-002 = Windows screen reader, TA-003 = Android AccessibilityService,
+> TA-004 = Braille, …). The live status of every module is
+> [`docs/CAPABILITY-MATRIX.md`](CAPABILITY-MATRIX.md); the sections below are
+> kept as the original feature plan.
+
 ## TA-001 — Pilot (v0.1.0, delivered 31 December 2026) ✅
 
 Accessible home · image import · Android camera capture · multipage PDF import

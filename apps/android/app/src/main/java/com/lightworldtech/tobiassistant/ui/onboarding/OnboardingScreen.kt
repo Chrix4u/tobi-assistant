@@ -29,10 +29,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
+import com.lightworldtech.tobiassistant.ui.settings.openAccessibilitySettings
 
 /**
  * First-run onboarding (TA-001A §4): three short, spoken-friendly pages that
- * explain what Tobi does and state the offline privacy promise. Skippable;
+ * explain what Tobi does, state the offline privacy promise and introduce
+ * Tobi Screen (TA-003) — which the user enables in Android's own settings and
+ * can always turn off again. Skippable;
  * never blocks an existing user after upgrade (schema/settings migrations
  * run independently of this gate).
  */
@@ -73,12 +76,14 @@ fun OnboardingScreen(app: TobiApplication, onFinished: () -> Unit) {
             val title = stringResource(
                 when (page) {
                     1 -> R.string.onboarding_privacy_title
+                    2 -> R.string.onboarding_screen_title
                     else -> R.string.onboarding_welcome_title
                 }
             )
             val body = stringResource(
                 when (page) {
                     1 -> R.string.onboarding_privacy_body
+                    2 -> R.string.onboarding_screen_body
                     else -> R.string.onboarding_welcome_body
                 }
             )
@@ -101,13 +106,24 @@ fun OnboardingScreen(app: TobiApplication, onFinished: () -> Unit) {
             Spacer(Modifier.height(28.dp))
 
             Button(
-                onClick = { if (page < 1) page++ else finish() },
+                onClick = { if (page < 2) page++ else finish() },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    stringResource(if (page < 1) R.string.onboarding_next else R.string.onboarding_start),
+                    stringResource(if (page < 2) R.string.onboarding_next else R.string.onboarding_start),
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
+            // TA-003: optional — Tobi never enables its screen reader itself;
+            // the user does it in Android's accessibility settings.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            if (page == 2) {
+                OutlinedButton(
+                    onClick = { openAccessibilitySettings(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.onboarding_screen_action))
+                }
             }
             OutlinedButton(
                 onClick = { finish() },

@@ -103,6 +103,40 @@
                 </StackPanel>
             </Border>
 
+            <!-- TA-002: Tobi Screen — Windows system-wide screen reader -->
+            <TextBlock Text="Tobi Screen" Style="{StaticResource Tobi.SectionHeader}"/>
+            <Border Style="{StaticResource Tobi.Card}">
+                <StackPanel>
+                    <CheckBox x:Name="TobiScreenEnable" Margin="0,0,0,6"
+                              Content="Enable Tobi Screen — read controls in every application"
+                              Checked="TobiScreenEnable_OnChanged" Unchecked="TobiScreenEnable_OnChanged"
+                              AutomationProperties.Name="Enable Tobi Screen. Reads controls in every application while Tobi Assistant is open. Requires your consent."/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"
+                               Text="Tobi Screen reads buttons, text fields, headings and links across Windows and speaks them with your selected voice. It only runs while you gave consent and Tobi Assistant is open. Emergency chords: Control Alt M mutes speech, Control Alt X stops Tobi Screen. Password fields are never read or echoed, and typed keys are spoken instantly without being recorded. Tobi never changes other screen readers — if NVDA or JAWS is also running, speech may be doubled."/>
+                    <TextBlock Text="Verbosity:" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ScreenVerbosityCombo" Width="300" HorizontalAlignment="Left" SelectionChanged="ScreenVerbosity_OnChanged"
+                              AutomationProperties.Name="How much Tobi Screen speaks"/>
+                    <TextBlock Text="Punctuation:" Margin="0,10,0,4"/>
+                    <ComboBox x:Name="ScreenPunctuationCombo" Width="300" HorizontalAlignment="Left" SelectionChanged="ScreenPunctuation_OnChanged"
+                              AutomationProperties.Name="Punctuation spoken by Tobi Screen"/>
+                    <TextBlock Text="Keyboard echo:" Margin="0,10,0,4"/>
+                    <ComboBox x:Name="ScreenEchoCombo" Width="300" HorizontalAlignment="Left" SelectionChanged="ScreenEcho_OnChanged"
+                              AutomationProperties.HelpText="Speaks each character or word as you type. Never in password fields, never recorded."/>
+                    <CheckBox x:Name="ScreenWindowsCheck" Content="Announce window and dialog changes" Margin="0,12,0,0"
+                              Checked="ScreenWindows_OnChanged" Unchecked="ScreenWindows_OnChanged"/>
+                    <CheckBox x:Name="ScreenMouseCheck" Content="Announce the control under the mouse pointer" Margin="0,6,0,0"
+                              Checked="ScreenMouse_OnChanged" Unchecked="ScreenMouse_OnChanged"/>
+                    <TextBlock Text="Keyboard shortcuts:" Margin="0,12,0,4"/>
+                    <ItemsControl x:Name="HotkeyList" AutomationProperties.Name="Tobi Screen keyboard shortcuts"/>
+                    <Button x:Name="ScreenStartStop" Content="_Start Tobi Screen now" Style="{StaticResource Tobi.ButtonPrimary}"
+                            HorizontalAlignment="Left" Margin="0,12,0,0" Click="ScreenStartStop_Click"/>
+                    <TextBlock x:Name="ScreenStatus" Text="" TextWrapping="Wrap" Margin="0,8,0,0"
+                               AutomationProperties.LiveSetting="Polite"
+                               Foreground="{DynamicResource Tobi.TextSubtle}"/>
+                </StackPanel>
+            </Border>
+
             <!-- Privacy -->
             <TextBlock Text="Privacy" Style="{StaticResource Tobi.SectionHeader}"/>
             <Border Style="{StaticResource Tobi.Card}">

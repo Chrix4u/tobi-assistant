@@ -1,6 +1,8 @@
 package com.lightworldtech.tobiassistant.ui.settings
 
+import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,11 +41,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.lightworldtech.tobiassistant.BuildConfig
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
 import com.lightworldtech.tobiassistant.data.repository.ThemeMode
+import com.lightworldtech.tobiassistant.screen.TobiAccessibilityService
 import com.lightworldtech.tobiassistant.ui.components.BigButton
 import com.lightworldtech.tobiassistant.ui.components.BigTextButton
 import com.lightworldtech.tobiassistant.ui.components.SettingsSection
@@ -64,6 +70,17 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    // TA-003: Tobi Screen's on/off state lives in Android's accessibility
+    // settings, so re-read it every time this screen resumes (the user
+    // toggles it in the system UI and comes straight back here).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var screenReaderOn by remember { mutableStateOf(false) }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            screenReaderOn = isTobiScreenEnabled(context)
+        }
+    }
 
     var statusMessage by remember { mutableStateOf("") }
 
@@ -538,6 +555,82 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                 )
             }
 
+            // TA-003: Tobi Screen — the Android screen reader. Turning it on or
+            // off ALWAYS happens in Android's accessibility settings, so the
+            // user keeps full independent control (and TalkBack stays available).
+            SettingsSection(stringResource(R.string.settings_screen_title)) {
+                val enabled = screenReaderOn
+                Text(
+                    if (enabled) stringResource(R.string.settings_screen_status_on)
+                    else stringResource(R.string.settings_screen_status_off),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+                )
+                Text(stringResource(R.string.settings_screen_hint), style = MaterialTheme.typography.bodyMedium)
+                BigTextButton(
+                    text = stringResource(R.string.settings_screen_enable),
+                    description = stringResource(R.string.settings_screen_enable),
+                    onClick = { openAccessibilitySettings(context) }
+                )
+
+                Text(stringResource(R.string.settings_screen_verbosity), style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Short", "Medium", "Long").forEach { option ->
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = option,
+                            selected = settings.screenVerbosity == option,
+                            enabled = true,
+                            onClick = { app.settings.update { it.copy(screenVerbosity = option) } }
+                        )
+                    }
+                }
+                Text(stringResource(R.string.settings_screen_punctuation), style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("None", "Some", "All").forEach { option ->
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = option,
+                            selected = settings.screenPunctuation == option,
+                            enabled = true,
+                            onClick = { app.settings.update { it.copy(screenPunctuation = option) } }
+                        )
+                    }
+                }
+                Text(stringResource(R.string.settings_screen_echo), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_screen_echo_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Off", "Characters", "Words", "CharactersAndWords").forEach { option ->
+                        com.lightworldtech.tobiassistant.ui.components.GenderChip(
+                            label = if (option == "CharactersAndWords") "Chars + words" else option,
+                            selected = settings.screenEcho == option,
+                            enabled = true,
+                            onClick = { app.settings.update { it.copy(screenEcho = option) } }
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        stringResource(R.string.settings_screen_windows),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = settings.screenAnnounceWindows,
+                        onCheckedChange = { on -> app.settings.update { it.copy(screenAnnounceWindows = on) } }
+                    )
+                }
+                Text(stringResource(R.string.settings_screen_gestures), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.settings_screen_gestures_text), style = MaterialTheme.typography.bodyMedium)
+            }
+
             SettingsSection(stringResource(R.string.settings_privacy)) {
                 Text(
                     "Tobi Assistant processes documents on this device only. " +
@@ -593,5 +686,28 @@ fun SettingsScreen(app: TobiApplication, onBack: () -> Unit) {
                 }
             }
         )
+    }
+}
+
+/** True when Android lists [TobiAccessibilityService] among the enabled accessibility services. */
+internal fun isTobiScreenEnabled(context: Context): Boolean = try {
+    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+    TobiAccessibilityService.isServiceListed(
+        enabledServices = enabled,
+        flattenedComponent = TobiAccessibilityService.flattenedComponentName(context.packageName)
+    )
+} catch (_: Exception) {
+    // Secure settings unreadable (e.g. restricted profile): report "off" rather than crash.
+    false
+}
+
+/** Opens Android's accessibility settings; Tobi never enables itself. */
+internal fun openAccessibilitySettings(context: Context) {
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+        // Device without an accessibility settings activity: nothing to open.
     }
 }

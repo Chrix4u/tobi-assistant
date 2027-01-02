@@ -148,6 +148,36 @@ owner's device run; the release stays marked as a test candidate
 (pre-release) until they pass. An accepted speech request or a green
 workflow is not evidence of audible playback — only the device run is.
 
+## 1D. Tobi Screen — TA-002 (Windows) / TA-003 (Android) acceptance matrix
+
+Tobi Screen (system-wide screen reading) is **new in this milestone and has
+never been run on a physical device.** Its decision logic is fully unit-tested
+(22 cases on the .NET core and the same 22 on the Kotlin twin, plus 4 tests for
+the Android on/off detection); the adapters compile against the real UI
+Automation and Android AccessibilityService APIs. That is the whole of the
+evidence. Every row below is **NOT PERFORMED** until the owner runs it. Full
+step-by-step procedures W1–W11 and A1–A11 are in `docs/SCREEN-READER-EVALUATION.md` §7.
+
+| # | Test | Status | Evidence / exact procedure |
+| --- | --- | --- | --- |
+| W1 | Tobi Screen starts on consent and reads the focused control; warns when NVDA/JAWS is running | **NOT PERFORMED** | Evaluation §7 W1–W3 |
+| W2 | Password field never spoken or echoed at any verbosity (Windows) | Automated (core); **device NOT PERFORMED** | Evaluation §7 W5 |
+| W3 | Keyboard echo is transient only; Off by default; nothing persisted | Automated (core); **device NOT PERFORMED** | Evaluation §7 W4 — and confirm no file under `%LOCALAPPDATA%\TobiAssistant` grows while typing |
+| W4 | Say-All (`Ctrl+Alt+R`), heading/link navigation, headings list | **NOT PERFORMED** | Evaluation §7 W6–W8 |
+| W5 | Emergency mute / exit chords always work; busy chords are reported | **NOT PERFORMED** | Evaluation §7 W9; start a second app that owns `Ctrl+Alt+Right` and confirm Tobi speaks the conflict |
+| W6 | Secure desktop (lock screen, UAC) is never read | **NOT PERFORMED** | Evaluation §7 W10 |
+| W7 | Coexistence: NVDA or JAWS keep working alongside Tobi Screen | **NOT PERFORMED** | Start NVDA, then Tobi Screen; both keep speaking their own output; stopping Tobi leaves NVDA unchanged |
+| A1 | Tobi Screen is enabled only through Android accessibility settings; Tobi never enables itself | **NOT PERFORMED** | Evaluation §7 A1 |
+| A2 | TalkBack remains available; overlap is announced; Tobi never disables TalkBack | **NOT PERFORMED** | Evaluation §7 A2, A11 |
+| A3 | Touch exploration reads items with role and state | **NOT PERFORMED** | Evaluation §7 A3 |
+| A4 | Gestures: next/previous item, headings, links, read window, stop, mute, activate | **NOT PERFORMED** | Evaluation §7 A4–A8 |
+| A5 | Password field never spoken or echoed (Android) | Automated (core); **device NOT PERFORMED** | Evaluation §7 A9 |
+| A6 | Typing feedback transient only, Off by default | Automated (core); **device NOT PERFORMED** | Evaluation §7 A10 |
+
+**Gate:** Tobi Screen is a **test candidate**. It is not described as a
+replacement for JAWS or TalkBack anywhere in the product or documentation,
+and will not be until these rows — plus real blind-user trials — are passed.
+
 ## 2. What could NOT be tested (required disclosure)
 
 The pilot was built in an environment **without Android devices or a Windows
@@ -165,10 +195,14 @@ performed** and must be run before public release:
 5. **Searchable-PDF verification with screen readers** (the exported PDF's
    invisible text layer is unit-verified to extract correctly, but reading it
    with a screen reader needs a Windows/macOS session).
+6. **Tobi Screen itself on real hardware** — neither the Windows UI
+   Automation adapter nor the Android AccessibilityService has been run on a
+   physical Windows PC or Android phone (§1D). Only the shared decision core
+   is unit-tested.
 
-These five items are the first entries of the acceptance checklist for the
+These items are the first entries of the acceptance checklist for the
 pilot user (a visually impaired lawyer in Ghana) and their assistive-technology
-setup, and they gate the TA-002 release.
+setup, and they gate the next non-candidate release.
 
 ## 3. Verdict
 

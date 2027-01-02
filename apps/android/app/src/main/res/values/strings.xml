@@ -253,6 +253,9 @@
     <string name="onboarding_welcome_body">Import a PDF or photo, or photograph a page with the camera. Tobi extracts the text on this phone and reads it aloud — no internet needed, nothing ever leaves your device.</string>
     <string name="onboarding_privacy_title">Private by design</string>
     <string name="onboarding_privacy_body">Tobi has no internet permission at all. Recognition, reading, search and export all happen on the phone.</string>
+    <string name="onboarding_screen_title">Tobi Screen — optional</string>
+    <string name="onboarding_screen_body">Tobi can also read other applications aloud as a screen reader. It is off by default. If you want it, turn on “Tobi Screen” in Android accessibility settings — you can turn it off there at any time, and TalkBack is never disabled.</string>
+    <string name="onboarding_screen_action">Open accessibility settings (optional)</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_next">Next</string>
     <string name="camera_take_photo_desc">Take a photo of the document page</string>
@@ -296,4 +299,34 @@
     <string name="settings_font_mono">Monospace</string>
     <string name="settings_reader_text_size">Reading text size</string>
     <string name="settings_line_spacing">Line spacing</string>
+
+    <!-- TA-003: Tobi Screen (Android screen reader) -->
+    <string name="tobi_screen_service_label">Tobi Screen</string>
+    <string name="tobi_screen_service_description">Tobi Screen reads buttons, text fields, headings and links in every application aloud. Touch the screen to hear what is under your finger, swipe to move between items, and double-tap to activate. Tobi Screen never reads password fields and never records what you type. You can turn Tobi Screen off here at any time, and TalkBack stays available.</string>
+    <string name="tobi_screen_service_summary">Screen reading with Tobi\'s voice</string>
+    <string name="tobi_screen_started">Tobi Screen is running. Swipe up or down to move between items, swipe right for the next heading, swipe up then down to read the whole window. Double-tap to activate. You can turn Tobi Screen off in Android accessibility settings at any time.</string>
+    <string name="tobi_screen_started_with_talkback">Tobi Screen is running and TalkBack is also enabled. Two screen readers may speak over each other. Choose the one you prefer in Android accessibility settings — Tobi will never turn TalkBack off for you.</string>
+    <string name="tobi_screen_resumed">Tobi Screen speech resumed.</string>
+    <string name="tobi_screen_checked">checked</string>
+    <string name="tobi_screen_unchecked">not checked</string>
+    <string name="tobi_screen_app">Application %1$s</string>
+    <string name="tobi_screen_wrapped">Wrapped.</string>
+    <string name="tobi_screen_none">No %1$s</string>
+    <string name="tobi_screen_headings">headings</string>
+    <string name="tobi_screen_headings_one">heading</string>
+    <string name="tobi_screen_links_one">link</string>
+    <string name="tobi_screen_item">item</string>
+    <string name="tobi_screen_nothing">Nothing to read in this window.</string>
+    <string name="settings_screen_title">Tobi Screen — screen reader</string>
+    <string name="settings_screen_enable">Open Android accessibility settings to turn Tobi Screen on or off</string>
+    <string name="settings_screen_status_on">Tobi Screen is turned on.</string>
+    <string name="settings_screen_status_off">Tobi Screen is turned off. Turn it on in Android accessibility settings, then return here to choose how it speaks.</string>
+    <string name="settings_screen_hint">Tobi Screen reads other applications aloud while Tobi Assistant runs. It works alongside your chosen voice, never reads passwords, and never records keystrokes. You can always turn it off — TalkBack remains available.</string>
+    <string name="settings_screen_verbosity">How much Tobi Screen says</string>
+    <string name="settings_screen_punctuation">Punctuation spoken by Tobi Screen</string>
+    <string name="settings_screen_echo">Typing feedback</string>
+    <string name="settings_screen_echo_hint">Speaks each character or word as you type. Never in password fields and never recorded.</string>
+    <string name="settings_screen_windows">Announce window changes</string>
+    <string name="settings_screen_gestures">Gestures</string>
+    <string name="settings_screen_gestures_text">Swipe up or down: next or previous item. Swipe right or left: next or previous heading. Swipe right then left: next link. Swipe up then down: read the whole window. Swipe down then up: stop speech. Swipe left then right: mute or resume. Double-tap: activate.</string>
 </resources>

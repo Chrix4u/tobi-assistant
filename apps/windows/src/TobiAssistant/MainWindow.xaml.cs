@@ -45,6 +45,13 @@ public partial class MainWindow : Window
         {
             SetStatus(message);
         }
+
+        // TA-002: Tobi Screen resumes at launch when the user previously
+        // consented (Settings -> Tobi Screen). The consent is never implied.
+        if (_services.Settings.Settings.TobiScreenEnabled)
+        {
+            Loaded += (_, _) => _services.Screen.Start();
+        }
     }
 
     public void SetStatus(string message, bool speak = true)

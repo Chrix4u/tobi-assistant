@@ -81,6 +81,55 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## Tobi Screen — the screen reader (test candidate, after 0.1.3)
+
+Tobi Screen reads other applications aloud, not just Tobi's own documents.
+It is **off by default** and is a **test candidate**: its behaviour has been
+unit-tested but not yet tried on a real Windows PC or Android phone, so it is
+not a replacement for JAWS or TalkBack. Please report what works and what
+does not.
+
+**Windows.** Settings → *Tobi Screen* → tick *Enable Tobi Screen* → *Start
+Tobi Screen now*. Tobi reads the control you move to with `Tab` or the mouse.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+M` | Mute or resume speech |
+| `Ctrl+Alt+X` | Stop Tobi Screen |
+| `Ctrl+Alt+T` | Start or stop Tobi Screen |
+| `Ctrl+Alt+Right` / `Left` | Next / previous heading |
+| `Ctrl+Alt+Down` / `Up` | Next / previous link |
+| `Ctrl+Alt+N` / `B` | Next / previous form control |
+| `Ctrl+Alt+H` | List the headings on the screen |
+| `Ctrl+Alt+R` | Read the whole window from the top |
+| `Ctrl+Alt+P` | Change how much punctuation is spoken |
+| `Ctrl+Alt+V` | Change how much detail is spoken |
+
+Every shortcut can be changed on the Settings page. If another program already
+uses a shortcut, Tobi tells you which one. *Typing feedback* speaks each
+letter or word as you type; it is off by default and never works in password
+boxes.
+
+**Android.** Tobi never switches itself on. Settings → *Tobi Screen* → *Open
+Android accessibility settings* → tap *Tobi Screen* → *Allow* → *Use Tobi
+Screen*. To turn it off later, use the same Android settings page — TalkBack is
+never disabled and stays available.
+
+| Gesture | Action |
+| --- | --- |
+| Touch and drag | Hear what is under your finger |
+| Swipe up / down | Next / previous item |
+| Swipe right / left | Next / previous heading |
+| Swipe right then left | Next link |
+| Swipe up then down | Read the whole screen |
+| Swipe down then up | Stop speech |
+| Swipe left then right | Mute or resume |
+| Double-tap | Activate the item |
+
+**Tobi Screen never speaks passwords** and **never records what you type**.
+Typing feedback, if you switch it on, speaks a letter or word and then forgets
+it.
+
 ## New in 0.1.3
 
 - **Court documents reconstruct accurately.** Numbered clauses ("1.",

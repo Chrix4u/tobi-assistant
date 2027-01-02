@@ -119,12 +119,61 @@ public sealed class SpeakerService : IDisposable
         catch { /* TTS must never crash the app */ }
     }
 
+    /// <summary>
+    /// TA-002 Tobi Screen: spoken output for the screen-reader scheduler.
+    /// <paramref name="interrupt"/> cancels whatever is speaking (preemption);
+    /// <see cref="AnnouncementCompleted"/> fires when the utterance ends so the
+    /// scheduler can advance its queue. Document reading is stopped first so
+    /// the reader and the screen reader never talk over each other.
+    /// </summary>
+    public event Action? AnnouncementCompleted;
+
+    public void SpeakAnnouncement(string text, bool interrupt)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            if (IsReading) StopReading();
+            lock (_lock)
+            {
+                if (interrupt) _synthesizer.SpeakAsyncCancelAll();
+                var prompt = new Prompt(text);
+                _currentPrompt = prompt;
+                _synthesizer.SpeakAsync(prompt);
+            }
+        }
+        catch { /* TTS must never crash the app */ }
+    }
+
+    public void StopAnnouncements()
+    {
+        try
+        {
+            lock (_lock)
+            {
+                _synthesizer.SpeakAsyncCancelAll();
+                _currentPrompt = null;
+            }
+        }
+        catch { }
+    }
+
+    public bool IsSpeakingAnnouncement()
+    {
+        try { return _synthesizer.State == SynthesizerState.Speaking; }
+        catch { return false; }
+    }
+
     private void OnPromptCompleted(object? sender, SpeakCompletedEventArgs e)
     {
-        if (e?.Prompt != null && ReferenceEquals(e.Prompt, _currentPrompt))
+        // Only the CURRENT prompt's completion advances the scheduler: a
+        // completion for a prompt we already preempted is ignored, so the
+        // queue can never advance twice for one utterance.
+        if (e?.Prompt != null && !e.Cancelled && ReferenceEquals(e.Prompt, _currentPrompt))
         {
             _currentPrompt = null;
             _sentenceDone.Set();
+            try { AnnouncementCompleted?.Invoke(); } catch { }
         }
     }
 

@@ -1,0 +1,61 @@
+# Capability matrix — Tobi Assistant (TA-MASTER-003)
+
+Maintained continuously as the master directive is executed. Every row states
+what is **actually in the repository**, how it is verified, and what is still
+open. Status vocabulary:
+
+| Status | Meaning |
+| --- | --- |
+| **Implemented — tested** | Code in repo, automated tests on every platform that has the module, builds green. |
+| **Test candidate** | Implemented and unit-tested, but **not yet accepted on a physical device** by the owner; not production-ready. |
+| **Evaluated — deferred** | A written decision exists (document linked); nothing shipped. |
+| **Not implemented** | Nothing in the repository. |
+
+Rule applied throughout: *automated tests and green CI prove the decision
+logic, never the lived experience.* Nothing here is declared a replacement
+for JAWS or TalkBack.
+
+Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
+**macOS/iOS** = designed-for later, no code.
+
+## Modules
+
+| Module | Scope | W | A | Verification | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Tobi Core | Platform-neutral domain (layout engine v2, OCR merge, hybrid layout, screen-reader core, speech chunker) | ✅ | ✅ | .NET 129/129, Kotlin JVM twin suite | C# originals mirrored by Kotlin twins; same cases both sides |
+| Reader | PDF/image import, OCR, native + OCR hybrid reading, search, bookmarks, TTS with watchdog, export | ✅ tested | ✅ tested | unit + fixture tests; perf harness in CI | On-device OCR acceptance rows still open (§1C of testing report) |
+| Screen — Windows (TA-002) | System-wide UIA screen reader: focus reading, window announcements, virtual navigation, Say-All, hotkeys, punctuation/verbosity, optional echo, mute/exit | **Test candidate** | n/a | 22 core tests; adapter compiles, 0 warnings | No physical-device pass yet (§1D rows W1–W11). No UIAccess, no secure desktop, unsigned build |
+| Screen — Android (TA-003) | AccessibilityService: focus/hover reading, window + notification announcements, gestures, Say-All, optional echo, mute/stop gestures | n/a | **Test candidate** | 22 core tests + 4 service-detection tests | On/off only in Android settings; TalkBack never disabled. Device rows A1–A11 open |
+| Braille (TA-004) | Translation, editor, BRF/PEF export, learning | Not implemented | Not implemented | — | next milestone |
+| Braille hardware (TA-005) | `IBrailleDisplay` + simulated device | Not implemented | Not implemented | — | no physical compatibility will be claimed |
+| Voice (TA-006) | Offline command registry, push-to-talk, confirmation | Not implemented | Not implemented | — | |
+| Vision (TA-007) | User-initiated local image description | Not implemented | Not implemented | — | |
+| Learn (TA-008) | Library, STEM, additional formats | Not implemented | Not implemented | — | PDF/TXT today via Reader |
+| Work & Connect (TA-009) | Productivity tools | Not implemented | Not implemented | — | |
+| Navigate (TA-010) | Wayfinding | Not implemented | Not implemented | — | |
+| Access & Education (TA-011) | Low vision, Education Edition, Ghana localisation | Not implemented | Not implemented | — | |
+| macOS / iOS (TA-012) | Architecture only | — | — | — | core is platform-neutral by design |
+
+## Cross-cutting requirements
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Essential accessibility offline | Implemented — tested | No INTERNET permission in the Android manifest (verified with `aapt dump badging`); Windows has no network code |
+| Passwords / protected fields never spoken | Implemented — tested | `password_*` tests on both cores; adapters never fetch the value |
+| No raw keystroke recording | Implemented — tested | Echo is per-event and discarded; default off; no persistence path exists |
+| Consent before background screen reading | Implemented | Windows checkbox (default off) · Android system settings only |
+| Emergency mute / exit | Implemented | Windows Ctrl+Alt+M / Ctrl+Alt+X · Android stop / mute gestures; failed chord registrations are spoken |
+| TalkBack / NVDA / JAWS coexistence | Implemented (code-audited) | Detection + warning; never reconfigures another reader |
+| Dependency licences verified | Implemented | `docs/DEPENDENCIES-LICENSES.md`; CI advisory audit |
+| Secure updates / rollback | Partial | GitHub Releases with SHA-256 manifests; no in-app updater yet |
+| Real-device acceptance | **OPEN** | `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C (TA-001B) and §1D (Tobi Screen) |
+
+## Milestone log
+
+| Date | Milestone | Commit | Tests | Release |
+| --- | --- | --- | --- | --- |
+| 2027-01-01 | TA-001 pilot | `f6ca236` | — | v0.1.0 |
+| 2027-01-01 | TA-001A review round | `f062490` | — | v0.1.1 |
+| 2027-01-02 | TA-001A second round | `76c1ac6` | 68 .NET / 48 JVM | v0.1.2 |
+| 2027-01-02 | TA-001B pilot-defect corrections | `219c318` | 107 .NET / 65 JVM | v0.1.3 (test candidate) |
+| 2027-01-02 | TA-002/TA-003 Tobi Screen (Milestone A) | see git log | 129 .NET / Android JVM suite | test candidate in next pre-release |

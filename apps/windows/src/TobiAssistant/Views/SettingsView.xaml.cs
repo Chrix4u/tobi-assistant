@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using TobiAssistant.Windows.Services;
+using TobiAssistant.Windows.Services.Screen;
 
 using System;
 
@@ -74,6 +75,7 @@ public partial class SettingsView : UserControl
               "Unavailable preferences are shown, never simulated.";
 
         SpeakStatusCheck.IsChecked = settings.SpeakStatusMessages;
+        LoadTobiScreen(settings);
         _loading = false;
     }
 
@@ -155,6 +157,117 @@ public partial class SettingsView : UserControl
         if (_loading) return;
         _services.Settings.Save(s => s.VoiceGender = VoiceGenderPreference.Female);
         _services.Speaker.ApplySettings(_services.Settings.Settings);
+    }
+
+    // ------------------------------------------------------------ TA-002 Tobi Screen
+
+    private void LoadTobiScreen(TobiSettings settings)
+    {
+        TobiScreenEnable.IsChecked = settings.TobiScreenEnabled;
+        ScreenVerbosityCombo.ItemsSource = new[] { "Short", "Medium", "Long" };
+        ScreenVerbosityCombo.SelectedItem = TobiScreenService.ParseVerbosity(settings.ScreenVerbosity).ToString();
+        ScreenPunctuationCombo.ItemsSource = new[] { "None", "Some", "All" };
+        ScreenPunctuationCombo.SelectedItem = TobiScreenService.ParsePunctuation(settings.ScreenPunctuation).ToString();
+        ScreenEchoCombo.ItemsSource = new[] { "Off", "Characters", "Words", "CharactersAndWords" };
+        ScreenEchoCombo.SelectedItem = TobiScreenService.ParseEcho(settings.ScreenEcho).ToString();
+        ScreenWindowsCheck.IsChecked = settings.ScreenAnnounceWindows;
+        ScreenMouseCheck.IsChecked = settings.ScreenMouseAnnouncements;
+        BuildHotkeyList(settings);
+        UpdateScreenStatus();
+    }
+
+    private void BuildHotkeyList(TobiSettings settings)
+    {
+        var panel = new StackPanel();
+        foreach (var (id, chord, label) in TobiScreenService.DefaultHotkeys)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var text = new TextBlock { Text = label + ":", Width = 260, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var box = new TextBox { Width = 180, Text = settings.ScreenHotkeys.TryGetValue(id, out var c) ? c : chord };
+            System.Windows.Automation.AutomationProperties.SetName(box, $"Shortcut for {label}");
+            box.LostFocus += (_, _) =>
+            {
+                var value = box.Text.Trim();
+                var (modifiers, vk) = TobiScreenService.ParseChord(value);
+                if (vk == 0 || modifiers == 0)
+                {
+                    box.Text = chord; // invalid chords fall back to the default
+                    ScreenStatus.Text = "A shortcut needs a modifier (Control, Alt or Shift) plus a key or arrow.";
+                    return;
+                }
+                _services.Settings.Save(s => s.ScreenHotkeys[id] = value);
+            };
+            DockPanel.SetDock(text, Dock.Left);
+            row.Children.Add(text);
+            row.Children.Add(box);
+            panel.Children.Add(row);
+        }
+        HotkeyList.Items.Clear();
+        HotkeyList.Items.Add(panel);
+    }
+
+    private void UpdateScreenStatus()
+    {
+        ScreenStartStop.Content = _services.Screen.IsActive ? "_Stop Tobi Screen now" : "_Start Tobi Screen now";
+        ScreenStatus.Text = _services.Screen.IsActive
+            ? (_services.Screen.IsMuted ? "Tobi Screen is running, speech muted (Control Alt M resumes)." : "Tobi Screen is running. Control Alt M mutes speech; Control Alt X stops Tobi Screen.")
+            : "Tobi Screen is stopped.";
+        if (_services.Screen.IsActive && _services.Screen.FailedHotkeys.Count > 0)
+            ScreenStatus.Text += " Shortcuts already used by another program: " + string.Join(", ", _services.Screen.FailedHotkeys) + ".";
+    }
+
+    private void TobiScreenEnable_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var enabled = TobiScreenEnable.IsChecked == true;
+        _services.Settings.Save(s => s.TobiScreenEnabled = enabled);
+        if (enabled) _services.Screen.Start();
+        else _services.Screen.Stop("Tobi Screen turned off in Settings.");
+        UpdateScreenStatus();
+    }
+
+    private void ScreenStartStop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_services.Screen.IsActive) _services.Screen.Stop();
+        else
+        {
+            // starting from the button IS the consent
+            _services.Settings.Save(s => s.TobiScreenEnabled = true);
+            _services.Screen.Start();
+        }
+        UpdateScreenStatus();
+    }
+
+    private void ScreenVerbosity_OnChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenVerbosity = ScreenVerbosityCombo.SelectedItem?.ToString() ?? "Medium");
+    }
+
+    private void ScreenPunctuation_OnChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenPunctuation = ScreenPunctuationCombo.SelectedItem?.ToString() ?? "Some");
+    }
+
+    private void ScreenEcho_OnChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenEcho = ScreenEchoCombo.SelectedItem?.ToString() ?? "Off");
+        if (_services.Screen.IsActive)
+            ScreenStatus.Text = "Keyboard echo changes take effect the next time Tobi Screen starts.";
+    }
+
+    private void ScreenWindows_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenAnnounceWindows = ScreenWindowsCheck.IsChecked == true);
+    }
+
+    private void ScreenMouse_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.Settings.Save(s => s.ScreenMouseAnnouncements = ScreenMouseCheck.IsChecked == true);
     }
 
     /// <summary>§2 parity: a working Test Voice control that reports what was

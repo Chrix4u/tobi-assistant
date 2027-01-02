@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TA-003 Tobi Screen (Android). Deliberately minimal capabilities:
+  - spoken feedback only (no haptic/audio flags: Tobi manages its own speech);
+  - touch exploration + interactive windows so hover-reading and navigation work;
+  - canRetrieveWindowContent is required to read controls — Tobi never reads
+    password fields and never records keystrokes;
+  - no flagRequestEnhancedWebAccessibility, no canRequestFilterKeyEvents:
+    Tobi must never intercept or log the user's keys.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeViewFocused|typeViewTextChanged|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowContentChanged|typeNotificationStateChanged|typeViewHoverEnter|typeViewClicked|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackSpoken"
+    android:accessibilityFlags="flagRequestTouchExplorationMode|flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRequestTouchExplorationMode="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/tobi_screen_service_description"
+    android:notificationTimeout="120"
+    android:settingsActivity="com.lightworldtech.tobiassistant.MainActivity"
+    android:summary="@string/tobi_screen_service_summary" />

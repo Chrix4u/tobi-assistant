@@ -98,5 +98,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- TA-003: Tobi Screen — the Android screen reader service. Bound by
+             the system only after the user enables it in Accessibility
+             settings; it never intercepts keys and never reads passwords. -->
+        <service
+            android:name=".screen.TobiAccessibilityService"
+            android:exported="true"
+            android:label="@string/tobi_screen_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tobi_accessibility_service" />
+        </service>
     </application>
 </manifest>

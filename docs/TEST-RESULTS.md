@@ -1,5 +1,23 @@
 # Automated test results — Tobi Assistant 0.1.3 (TA-001B)
 
+## Milestone A — Tobi Screen (TA-002 / TA-003), 2 January 2027 (post-v0.1.3, unreleased)
+
+Executed in the same build environment after the screen-reader work landed.
+Quoted from the actual runs.
+
+| Check | Result |
+| --- | --- |
+| .NET Core unit tests (`dotnet test core/dotnet/TobiAssistant.Core.Tests`) | **129/129 PASSED** (+22 screen-reader core cases) |
+| Android JVM unit tests (`:app:testReleaseUnitTest`) | **91/91 PASSED** across 14 classes (+26: the 22-case Kotlin twin of the screen-reader core + 4 on/off-detection cases) |
+| Android lint (`:app:lintRelease`) | **PASSED, 0 errors** (65 warnings, 5 information — identical to the 0.1.3 baseline) |
+| Android release build (`:app:assembleRelease`) | **PASSED** — APK 58 616 183 B, SHA-256 `a50dac87d47bfe3b51425a32c697b0b7611c2fe1dc936f4ccebbcda0ddccd086`, signer cert `d829c849…bac4` (the official key — unchanged from v0.1.0–v0.1.3); permissions: `CAMERA` only |
+| Windows build (`dotnet build apps/windows/src/TobiAssistant -c Release`) | **PASSED, 0 warnings, 0 errors** (UI Automation adapter compiled against the real assemblies) |
+
+**Not performed (see ACCESSIBILITY-TESTING-REPORT §1D):** running Tobi Screen on a
+physical Windows PC or Android phone. The adapters are compiled and the
+decision core is unit-tested; the lived behaviour is unverified.
+
+
 All commands were executed in the release build environment on 2 January
 2027 (2-core Linux sandbox, Debian, 8 GB RAM; .NET SDK 8.0.428, Temurin JDK
 17, Gradle 8.9, AGP 8.5.2, Android SDK platform 34). Outputs are quoted from

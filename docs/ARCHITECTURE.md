@@ -121,6 +121,42 @@ PDF ──► TextLayoutEngine (0.1.2) ─┬─ reliable + text-only ──► 
 | Contrast | Material 3 light/dark palettes, ≥4.5:1 body text | Light/dark palettes; Windows High Contrast passes through to system colors |
 | Input | 56–76dp touch targets; keyboard/switch access | Full keyboard operation; Space/Enter on buttons; Ctrl+F for search |
 
+## 6A. Tobi Screen — the screen-reader layer (TA-002 / TA-003)
+
+Tobi Screen reads the operating system's accessibility tree, not Tobi's own
+UI. It follows the directive's replaceable-interface rule:
+
+```
+core/dotnet/TobiAssistant.Core/Screen/        (Kotlin twin: domain/screen/)
+  ScreenReaderModels    AccessibilityNode, roles, Verbosity, PunctuationMode,
+                        EchoMode, SpeechPriority, Announcement, IScreenSpeech
+  ScreenReaderFormatter what to say for a focused control / caret / selection;
+                        password values are never read; punctuation shaping
+  SpeechScheduler       which announcement speaks when: Critical > Focus >
+                        Normal > Low, equal priorities queue, Low is dropped
+                        while busy, 3rd repeat within a window is dropped
+  VirtualNavigator      collect / next / previous over headings, links, form
+                        controls; element lists; continuous reading
+
+apps/windows/…/Services/Screen/TobiScreenService.cs     UIA adapter
+apps/android/…/screen/TobiAccessibilityService.kt       AccessibilityService adapter
+```
+
+The adapters are deliberately thin: they map platform nodes onto
+`AccessibilityNode`, forward events, and deliver speech through
+`IScreenSpeech`. All policy lives in the tested core so both platforms behave
+identically. Speech synthesis is `SpeakerService` (Windows) / `TobiSpeaker`
+(Android) behind the same `IScreenSpeech` shape.
+
+Privacy invariants (tested): password fields are identified by the platform's
+own flag and their text is never fetched; keyboard echo is per-event and
+discarded (no buffer history, no persistence); no screen capture anywhere;
+Windows runs only after explicit consent, Android is enabled only through
+system accessibility settings and never requests key-event filtering.
+
+See `docs/SCREEN-READER-EVALUATION.md` for the UI Automation / UIAccess /
+Authenticode evaluation and `docs/CAPABILITY-MATRIX.md` for status.
+
 ## 7. Data and privacy model
 
 - Storage: Android `filesDir/documents/<id>/` + Room; Windows

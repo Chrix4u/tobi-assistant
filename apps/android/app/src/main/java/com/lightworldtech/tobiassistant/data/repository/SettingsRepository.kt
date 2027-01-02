@@ -36,7 +36,13 @@ data class TobiSettings(
     /** §1: reader line spacing multiplier. */
     val readerLineSpacing: Float = 1.0f,
     /** §4: first-run onboarding shown. */
-    val onboardingDone: Boolean = false
+    val onboardingDone: Boolean = false,
+    // ---- TA-003 Tobi Screen (Android screen reader) ----
+    val screenVerbosity: String = "Medium",
+    val screenPunctuation: String = "Some",
+    /** Off | Characters | Words | CharactersAndWords — transient, never in password fields. */
+    val screenEcho: String = "Off",
+    val screenAnnounceWindows: Boolean = true
 )
 
 class SettingsRepository(context: Context) {
@@ -70,7 +76,11 @@ class SettingsRepository(context: Context) {
             readerFontFamily = prefs.getString(KEY_READER_FONT, "Default") ?: "Default",
             readerFontScale = prefs.getFloat(KEY_READER_SCALE, 1.0f).coerceIn(0.8f, 2.5f),
             readerLineSpacing = prefs.getFloat(KEY_READER_SPACING, 1.0f).coerceIn(1.0f, 2.0f),
-            onboardingDone = prefs.getBoolean(KEY_ONBOARDING, false)
+            onboardingDone = prefs.getBoolean(KEY_ONBOARDING, false),
+            screenVerbosity = prefs.getString(KEY_SCREEN_VERBOSITY, "Medium") ?: "Medium",
+            screenPunctuation = prefs.getString(KEY_SCREEN_PUNCTUATION, "Some") ?: "Some",
+            screenEcho = prefs.getString(KEY_SCREEN_ECHO, "Off") ?: "Off",
+            screenAnnounceWindows = prefs.getBoolean(KEY_SCREEN_WINDOWS, true)
         )
     }
 
@@ -96,6 +106,10 @@ class SettingsRepository(context: Context) {
             .putFloat(KEY_READER_SCALE, next.readerFontScale)
             .putFloat(KEY_READER_SPACING, next.readerLineSpacing)
             .putBoolean(KEY_ONBOARDING, next.onboardingDone)
+            .putString(KEY_SCREEN_VERBOSITY, next.screenVerbosity)
+            .putString(KEY_SCREEN_PUNCTUATION, next.screenPunctuation)
+            .putString(KEY_SCREEN_ECHO, next.screenEcho)
+            .putBoolean(KEY_SCREEN_WINDOWS, next.screenAnnounceWindows)
             .apply()
         _settings.value = next
     }
@@ -113,5 +127,9 @@ class SettingsRepository(context: Context) {
         const val KEY_READER_SCALE = "reader_font_scale"
         const val KEY_READER_SPACING = "reader_line_spacing"
         const val KEY_ONBOARDING = "onboarding_done"
+        const val KEY_SCREEN_VERBOSITY = "screen_verbosity"
+        const val KEY_SCREEN_PUNCTUATION = "screen_punctuation"
+        const val KEY_SCREEN_ECHO = "screen_echo"
+        const val KEY_SCREEN_WINDOWS = "screen_announce_windows"
     }
 }

@@ -22,6 +22,19 @@ public sealed class TobiSettings
     public string? VoiceName { get; set; }              // explicit voice (overrides gender)
     /// <summary>P0-05: preferred voice gender when no explicit voice chosen.</summary>
     public VoiceGenderPreference VoiceGender { get; set; } = VoiceGenderPreference.SystemDefault;
+
+    // ---- TA-002 Tobi Screen (Windows system-wide screen reader) ----
+    /// <summary>Consent switch: Tobi Screen runs only when the user turned it on.</summary>
+    public bool TobiScreenEnabled { get; set; } = false;
+    public string ScreenVerbosity { get; set; } = "Medium";      // Short | Medium | Long
+    public string ScreenPunctuation { get; set; } = "Some";       // None | Some | All
+    public string ScreenEcho { get; set; } = "Off";               // Off | Characters | Words | CharactersAndWords
+    /// <summary>Announce window changes (titles) while Tobi Screen runs.</summary>
+    public bool ScreenAnnounceWindows { get; set; } = true;
+    /// <summary>Mouse-pointer announcements (Ctrl+Alt+P toggles at runtime too).</summary>
+    public bool ScreenMouseAnnouncements { get; set; } = false;
+    /// <summary>User-customizable shortcuts: action id -> "Ctrl+Alt+T" style chord.</summary>
+    public Dictionary<string, string> ScreenHotkeys { get; set; } = new();
     public bool SpeakStatusMessages { get; set; } = true;
     /// <summary>§1 Accessible Reading View: text scale applied in the reader.</summary>
     public double ReaderFontScale { get; set; } = 1.0;

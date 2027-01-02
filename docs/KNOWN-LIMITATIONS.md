@@ -125,3 +125,27 @@ are marked accordingly.
     means a typeset word break ("inter-pretation") is spoken with a brief
     pause at the hyphen instead of being silently joined. Raw text always
     shows exactly what the document contains.
+
+## Tobi Screen notes (TA-002 / TA-003, after 0.1.3)
+
+23. **Tobi Screen is a test candidate, not a JAWS or TalkBack replacement.**
+    The shared decision core is unit-tested on both platforms; the Windows
+    UI Automation adapter and the Android AccessibilityService have **not been
+    run on a physical device** (see `ACCESSIBILITY-TESTING-REPORT.md` §1D).
+24. **Windows: no UIAccess, no Authenticode signature, no secure-desktop
+    access** (deliberate — `SCREEN-READER-EVALUATION.md` §4). Elevated/UAC
+    and lock-screen surfaces are intentionally not read. Signing is an open
+    item for the owner (certificate required).
+25. **Windows hotkeys use `RegisterHotKey`:** a chord already owned by another
+    program is not available; Tobi reports the conflict in Settings and
+    speaks it at start. The user can change every chord.
+26. **Windows keyboard echo uses a low-level keyboard hook** while echo is
+    on (default off); it never writes anything to disk. Some security
+    software flags such hooks — this is expected and documented.
+27. **Android Tobi Screen reads through the accessibility tree only** — no
+    per-app scripts, no web-content injection; gesture set is fixed for this
+    candidate. It requests touch-exploration mode while enabled, which
+    changes how touches behave system-wide (same as TalkBack). Turning it off
+    is always possible in Android settings.
+28. **Windows notification reading and a Windows review cursor with
+    character/word navigation are not implemented yet.**
