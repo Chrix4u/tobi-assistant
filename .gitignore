@@ -11,6 +11,9 @@ core/dotnet/*/bin/
 core/dotnet/*/obj/
 tests/fixtures/pdf-fixture-gen/bin/
 tests/fixtures/pdf-fixture-gen/obj/
+tools/*/bin/
+tools/*/obj/
+artifacts/
 
 # Signing (never commit release keystores or passwords)
 apps/android/keystore.properties

@@ -42,6 +42,13 @@ public sealed class TobiSettings
     public bool ScreenKeepRunning { get; set; } = false;
     /// <summary>When Tobi Screen starts: WhenTobiStarts (with the app, if enabled) | Never | AtSignIn (also registered to start with Windows).</summary>
     public string ScreenStartup { get; set; } = "WhenTobiStarts";
+    // ---- Windows UI corrections 2 / 3 ----
+    /// <summary>Sidebar width the user chose: Expanded | Compact | Hidden (remembered between sessions).</summary>
+    public string SidebarState { get; set; } = "Expanded";
+    /// <summary>Reader: the playback panel is collapsed to the compact play/pause bar.</summary>
+    public bool ReaderPlaybackCollapsed { get; set; } = false;
+    /// <summary>Reader: the Original-view page and zoom controls are collapsed.</summary>
+    public bool ReaderOriginalControlsCollapsed { get; set; } = false;
     public bool SpeakStatusMessages { get; set; } = true;
     /// <summary>§1 Accessible Reading View: text scale applied in the reader.</summary>
     public double ReaderFontScale { get; set; } = 1.0;

@@ -1,0 +1,513 @@
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using TobiAssistant.Core.Reading;
+using TobiAssistant.Core.Voice;
+using TobiAssistant.Windows;
+using TobiAssistant.Windows.Services;
+using TobiAssistant.Windows.Views;
+
+namespace TobiAssistant.Tools.UiScreenshots;
+
+/// <summary>
+/// Windows UI regression renders (Windows UI corrections 1–5). Runs on Windows only:
+/// it loads the real application resources and services, builds the real Documents view,
+/// main window and Reader with an imported fixture document, checks layout rules
+/// (no overlap, single-line date text, field heights, icon alignment, sidebar widths,
+/// focusable controls, panel visibility, reading position preserved) and renders each
+/// view offscreen to PNG at several window sizes, themes, font scales and pixel
+/// densities. The process exit code is non-zero when any check fails.
+/// </summary>
+internal static class Program
+{
+    private static readonly List<(string Check, bool Passed, string Detail)> Checks = new();
+    private static readonly List<string> Renders = new();
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var output = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
+        var repoRoot = Path.GetFullPath(args.Length > 1 ? args[1] : Directory.GetCurrentDirectory());
+        Directory.CreateDirectory(output);
+        string? fatal = null;
+        try
+        {
+            Run(output, repoRoot);
+        }
+        catch (Exception ex)
+        {
+            fatal = ex.ToString();
+        }
+
+        var report = new StringBuilder();
+        report.AppendLine("# Windows UI regression renders — run report");
+        report.AppendLine();
+        report.AppendLine($"Generated: {DateTimeOffset.UtcNow:u} on {Environment.OSVersion} ({Environment.OSVersion.Platform}), " +
+                          $"64-bit process: {Environment.Is64BitProcess}, {Environment.ProcessorCount} processors.");
+        report.AppendLine("Rendering: real WPF layout and rendering, offscreen (no window shown), software renderer on the GitHub-hosted Windows runner.");
+        report.AppendLine();
+        report.AppendLine("## Checks");
+        report.AppendLine();
+        report.AppendLine("| Check | Result | Detail |");
+        report.AppendLine("| --- | --- | --- |");
+        foreach (var (check, passed, detail) in Checks)
+            report.AppendLine($"| {check} | {(passed ? "PASS" : "**FAIL**")} | {detail.Replace("|", "/")} |");
+        report.AppendLine();
+        report.AppendLine("## Renders");
+        report.AppendLine();
+        foreach (var r in Renders) report.AppendLine($"- `{r}`");
+        if (fatal != null)
+        {
+            report.AppendLine();
+            report.AppendLine("## Fatal error");
+            report.AppendLine();
+            report.AppendLine("```");
+            report.AppendLine(fatal);
+            report.AppendLine("```");
+        }
+        var failed = Checks.Count(c => !c.Passed) + (fatal == null ? 0 : 1);
+        report.AppendLine();
+        report.AppendLine($"**{Checks.Count - Checks.Count(c => !c.Passed)} passed, {Checks.Count(c => !c.Passed)} failed" +
+                          (fatal == null ? "" : ", fatal error") + ".**");
+        File.WriteAllText(Path.Combine(output, "REPORT.md"), report.ToString());
+        File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(new
+        {
+            generated = DateTimeOffset.UtcNow,
+            os = Environment.OSVersion.ToString(),
+            checks = Checks.Select(c => new { check = c.Check, passed = c.Passed, detail = c.Detail }),
+            renders = Renders,
+            fatal
+        }, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine(report.ToString());
+        try
+        {
+            var zip = Path.Combine(Path.GetDirectoryName(output)!, "Tobi-Assistant-windows-ui-screenshots.zip");
+            if (File.Exists(zip)) File.Delete(zip);
+            System.IO.Compression.ZipFile.CreateFromDirectory(output, zip);
+        }
+        catch (Exception ex) { Console.WriteLine("zip failed: " + ex.Message); }
+        return failed == 0 ? 0 : 1;
+    }
+
+    // ------------------------------------------------------------------ scenario
+
+    private static void Run(string output, string repoRoot)
+    {
+        var app = new App();
+        app.InitializeComponent();
+        var services = new AppServices();
+        typeof(App).GetProperty("Services", BindingFlags.Public | BindingFlags.Instance)!.SetValue(app, services);
+        services.Settings.Save(s =>
+        {
+            s.OnboardingDone = true;          // no first-run dialog
+            s.TobiScreenEnabled = false;      // no system-wide hooks in the harness
+            s.SidebarState = "Expanded";
+            s.ReaderPlaybackCollapsed = false;
+            s.ReaderOriginalControlsCollapsed = false;
+            s.SpeakStatusMessages = false;
+        });
+        ThemeManager.Apply(ThemeMode.Light, false);
+        UiScale.Apply(1.0);
+
+        // A real document with two text pages (no OCR needed): reading on page 2 while the
+        // Original view shows page 1 is exactly the reported situation.
+        var fixture = Path.Combine(repoRoot, "tests", "fixtures", "native_text.pdf");
+        var imported = services.Import.ImportPdf(fixture, new NoProgress());
+        var pages = services.Library.GetDocument(imported.DocumentId)?.PageCount ?? 0;
+        Check("fixture imported with at least two pages for the page-follow scenario", imported.DocumentId > 0 && pages >= 2, $"document {imported.DocumentId}, pages {pages}");
+
+        var window = new MainWindow { WindowState = WindowState.Normal };
+        Pump(300);
+        var content = (FrameworkElement)window.Content;
+
+        DocumentsScenarios(output, window, services, content);
+        MainWindowScenarios(output, window, content);
+        ReaderScenarios(output, window, services, content, imported.DocumentId);
+
+        app.Shutdown();
+    }
+
+    private sealed class NoProgress : ImportService.IProgress
+    {
+        public void Report(string message) { }
+    }
+
+    private static void Pump(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(milliseconds), DispatcherPriority.Background,
+            (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+    }
+
+    // ------------------------------------------------------------------ documents
+
+    private static void DocumentsScenarios(string output, MainWindow window, AppServices services, FrameworkElement shellContent)
+    {
+        var sizes = new[] { (940, 600), (1280, 860), (1920, 1080) };
+        foreach (var (w, h) in sizes)
+        {
+            window.ShowDocuments();
+            var view = (DocumentsView)window.CurrentView;
+            ShowDateFilters(view);
+            Pump(800);
+            var name = $"documents-dates-{w}x{h}-light";
+            var listHeight = Bounds(ListOf(view), view).Height;
+            Render(shellContent, w, h, 1.0, output, name);
+            Renders.Add($"{name}.png");
+
+            var filterRow = (FrameworkElement)view.FindName("FilterRow");
+            var dateFilters = (FrameworkElement)view.FindName("DateFilters");
+            var filter = Bounds(filterRow, view);
+            var dates = Bounds(dateFilters, view);
+            Check($"{name}: reading dates have their own layout row",
+                Grid.GetRow(dateFilters) == 3 && Grid.GetRow(filterRow) == 2, $"row {Grid.GetRow(dateFilters)} vs filter row {Grid.GetRow(filterRow)}");
+            Check($"{name}: filter row and reading dates do not overlap", filter.Bottom <= dates.Top + 0.5,
+                $"filter row bottom {filter.Bottom:0.#}, dates top {dates.Top:0.#}");
+            Check($"{name}: reading dates do not cover the document list", dates.Bottom <= Bounds(ListOf(view), view).Top + 0.5,
+                $"dates bottom {dates.Bottom:0.#}, list top {Bounds(ListOf(view), view).Top:0.#}");
+            Check($"{name}: document list stays usable (height ≥ 120)", listHeight >= 120, $"list height {listHeight:0.#}");
+            Check($"{name}: no control is clipped on the right",
+                Descendants<DatePicker>(view).All(p => Bounds(p, view).Right <= view.ActualWidth + 0.5),
+                $"view width {view.ActualWidth:0.#}, rightmost picker {Descendants<DatePicker>(view).Select(p => Bounds(p, view).Right).DefaultIfEmpty(0).Max():0.#}");
+            foreach (var picker in Descendants<DatePicker>(view))
+            {
+                var label = System.Windows.Automation.AutomationProperties.GetName(picker);
+                var box = Bounds(picker, view);
+                Check($"{name}: picker “{label}” is at least 40 px high and 210 px wide", box.Height >= 40 && box.Width >= 210,
+                    $"{box.Width:0.#} × {box.Height:0.#}");
+                var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
+                var button = picker.Template?.FindName("PART_Button", picker) as Button;
+                if (text == null || button == null) { Check($"{name}: picker “{label}” template parts", false, "PART_TextBox / PART_Button missing"); continue; }
+                var textBounds = Bounds(text, view);
+                var buttonBounds = Bounds(button, view);
+                Check($"{name}: picker “{label}” date text stays on one line", textBounds.Height <= box.Height && IsSingleLine(text),
+                    $"text box {textBounds.Height:0.#} px, picker {box.Height:0.#} px");
+                Check($"{name}: picker “{label}” calendar button fills the field height and is centred",
+                    Math.Abs(buttonBounds.Height - (box.Height - 2)) <= 1.5 && Math.Abs(buttonBounds.Top - box.Top - 1) <= 1.5,
+                    $"button {buttonBounds.Height:0.#} px at top {buttonBounds.Top - box.Top:0.#}, field {box.Height:0.#} px");
+                Check($"{name}: picker “{label}” calendar button sits flush at the right edge",
+                    Math.Abs(box.Right - buttonBounds.Right - 3) <= 1.5,
+                    $"gap {box.Right - buttonBounds.Right:0.#} px (border + padding = 3)");
+                var watermark = FindByName<TextBlock>(text, "WatermarkText");
+                Check($"{name}: picker “{label}” placeholder never wraps", watermark != null && watermark.TextWrapping == TextWrapping.NoWrap,
+                    watermark == null ? "watermark text not found" : $"wrapping {watermark.TextWrapping}, text “{watermark.Text}”");
+            }
+        }
+
+        // A typed date must not wrap either: put the longest short-date form in every picker.
+        window.ShowDocuments();
+        var typed = (DocumentsView)window.CurrentView;
+        ShowDateFilters(typed);
+        foreach (var picker in Descendants<DatePicker>(typed))
+        {
+            picker.SelectedDate = new DateTime(2027, 12, 31);
+            var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
+            if (text != null) { text.Text = "31/12/2027 11:59 PM"; Pump(60); }
+        }
+        Pump(600);
+        Render(shellContent, 940, 600, 1.0, output, "documents-dates-940x600-typed");
+        Renders.Add("documents-dates-940x600-typed.png");
+        foreach (var picker in Descendants<DatePicker>(typed))
+        {
+            var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
+            Check($"typed dates stay on one line ({System.Windows.Automation.AutomationProperties.GetName(picker)})", text != null && IsSingleLine(text),
+                text == null ? "no text box" : $"“{text.Text}” in {Bounds(text, typed).Height:0.#} px");
+        }
+
+        // Reversed range: explained, marked, not silently matched against nothing.
+        var from = (DatePicker)typed.FindName("ReadFrom");
+        var to = (DatePicker)typed.FindName("ReadTo");
+        from.SelectedDate = new DateTime(2027, 1, 10);
+        to.SelectedDate = new DateTime(2027, 1, 2);
+        Pump(500);
+        var error = (TextBlock)typed.FindName("DateRangeError");
+        Check("reversed range is reported", error.IsVisible && (error.Text ?? "").Contains("before"), error.Text ?? "");
+        Check("reversed range marks both pickers", from.BorderThickness.Left >= 2 && to.BorderThickness.Left >= 2,
+            $"border {from.BorderThickness.Left}/{to.BorderThickness.Left}");
+        Render(shellContent, 1280, 860, 1.0, output, "documents-dates-1280x860-reversed-range");
+        Renders.Add("documents-dates-1280x860-reversed-range.png");
+        from.SelectedDate = null; to.SelectedDate = null; Pump(300);
+        Check("fixed range clears the message", !error.IsVisible, error.Text ?? "");
+
+        // Themes, font scale and pixel density.
+        foreach (var (theme, file) in new[] { (ThemeMode.Dark, "documents-dates-1280x860-dark"), (ThemeMode.HighContrast, "documents-dates-1280x860-highcontrast") })
+        {
+            ThemeManager.Apply(theme, false);
+            window.ShowDocuments();
+            var view = (DocumentsView)window.CurrentView;
+            ShowDateFilters(view);
+            Pump(600);
+            Render(shellContent, 1280, 860, 1.0, output, file);
+            Renders.Add($"{file}.png");
+        }
+        ThemeManager.Apply(ThemeMode.Light, false);
+
+        foreach (var (scale, w, h) in new[] { (1.5, 1280, 860), (2.0, 1920, 1080) })
+        {
+            UiScale.Apply(scale);
+            window.ShowDocuments();
+            var view = (DocumentsView)window.CurrentView;
+            ShowDateFilters(view);
+            Pump(600);
+            var file = $"documents-dates-{w}x{h}-fontscale{scale:0.0}";
+            Render(shellContent, w, h, 1.0, output, file);
+            Renders.Add($"{file}.png");
+            var listHeight = Bounds(ListOf(view), view).Height;
+            Check($"{file}: document list stays usable at {scale:0%} font", listHeight >= 100, $"list height {listHeight:0.#}");
+            foreach (var picker in Descendants<DatePicker>(view))
+            {
+                var text = picker.Template?.FindName("PART_TextBox", picker) as DatePickerTextBox;
+                Check($"{file}: picker text stays on one line at {scale:0%} font", text != null && IsSingleLine(text), text?.Text ?? "");
+            }
+        }
+        UiScale.Apply(1.0);
+
+        window.ShowDocuments();
+        var densityView = (DocumentsView)window.CurrentView;
+        ShowDateFilters(densityView);
+        Pump(600);
+        Render(shellContent, 1280, 860, 2.0, output, "documents-dates-1280x860-density200");
+        Renders.Add("documents-dates-1280x860-density200.png (200 % pixel density: what a 192-DPI display shows for the same 1280 × 860 layout)");
+    }
+
+    private static FrameworkElement ListOf(DocumentsView view) => (FrameworkElement)view.FindName("DocumentList");
+
+    private static void ShowDateFilters(DocumentsView view)
+    {
+        var toggle = (Button)view.FindName("ToggleDatesButton");
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    private static bool IsSingleLine(DatePickerTextBox text)
+    {
+        var viewer = text.Template?.FindName("PART_ContentElement", text) as ScrollViewer;
+        if (viewer == null) return false;
+        var lineHeight = Math.Ceiling(text.FontSize * 1.6);
+        return viewer.ExtentHeight <= lineHeight * 1.35;
+    }
+
+    // ------------------------------------------------------------------ main window / sidebar
+
+    private static void MainWindowScenarios(string output, MainWindow window, FrameworkElement shellContent)
+    {
+        foreach (var (state, width) in new[] { (SidebarState.Expanded, 240), (SidebarState.Compact, 72), (SidebarState.Hidden, 0) })
+        {
+            window.ShowDocuments();
+            var view = (DocumentsView)window.CurrentView;
+            ShowDateFilters(view);
+            Pump(500);
+            foreach (var (w, h) in new[] { (940, 600), (1280, 860) })
+            {
+                window.ApplySidebar(state, announce: false);
+                Pump(150);
+                var name = $"mainwindow-{state.ToString().ToLowerInvariant()}-{w}x{h}";
+                Render(shellContent, w, h, 1.0, output, name);
+                Renders.Add($"{name}.png");
+                var column = (ColumnDefinition)window.FindName("SidebarColumn");
+                Check($"{name}: sidebar column is {width} px", Math.Abs(column.ActualWidth - width) < 0.5, $"{column.ActualWidth:0.#} px");
+                var content = (FrameworkElement)window.FindName("NavHost");
+                Check($"{name}: content area takes the released width", Math.Abs(Bounds(content, shellContent).Left - width) < 1.5,
+                    $"content starts at {Bounds(content, shellContent).Left:0.#} px, content width {content.ActualWidth:0.#}");
+                var nav = new[] { "NavHome", "NavDocuments", "NavReader", "NavHelp", "NavBraille", "NavSettings" };
+                var visible = nav.Select(n => (Button)window.FindName(n)).Where(b => b.IsVisible).ToList();
+                if (state == SidebarState.Hidden)
+                    Check($"{name}: no navigation button is visible or holds focus when hidden", visible.Count == 0 &&
+                        nav.Select(n => (Button)window.FindName(n)).All(b => !b.IsVisible && !b.IsKeyboardFocusWithin),
+                        $"{visible.Count} visible");
+                else
+                {
+                    Check($"{name}: all six navigation buttons are present", visible.Count == 6, $"{visible.Count} visible");
+                    Check($"{name}: navigation buttons keep full accessible names", nav.All(n =>
+                        !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName((Button)window.FindName(n)))),
+                        string.Join(", ", nav.Select(n => System.Windows.Automation.AutomationProperties.GetName((Button)window.FindName(n)))));
+                    if (state == SidebarState.Compact)
+                        Check($"{name}: compact buttons fit the 72 px rail", visible.All(b => Bounds(b, shellContent).Right <= width + 0.5),
+                            string.Join(", ", visible.Select(b => $"{Bounds(b, shellContent).Right:0.#}")));
+                }
+                Check($"{name}: the sidebar toggle is reachable outside the sidebar",
+                    ((Button)window.FindName("SidebarToggle")).IsVisible && Bounds((Button)window.FindName("SidebarToggle"), shellContent).Top > 0,
+                    "toggle in the status bar");
+                var toggle = (Button)window.FindName("SidebarToggle");
+                Check($"{name}: toggle announces the state through its item status",
+                    System.Windows.Automation.AutomationProperties.GetItemStatus(toggle) == state.ToString(),
+                    System.Windows.Automation.AutomationProperties.GetItemStatus(toggle));
+            }
+        }
+
+        // The remembered state survives a new main window.
+        window.ApplySidebar(SidebarState.Compact, announce: false);
+        var reloaded = SidebarStates.Parse(window.AppSettings.SidebarState);
+        Check("sidebar state is remembered in settings", reloaded == SidebarState.Compact, reloaded.ToString());
+        window.ApplySidebar(SidebarState.Expanded, announce: false);
+    }
+
+    // ------------------------------------------------------------------ reader
+
+    private static void ReaderScenarios(string output, MainWindow window, AppServices services, FrameworkElement shellContent, long documentId)
+    {
+        window.ShowReader(documentId);
+        var reader = (ReaderView)window.CurrentView;
+        Pump(600);
+        var speechBefore = (services.Speaker.IsReading, services.Speaker.IsPaused());
+
+        // Reading moves to page 2 (voice "page two"); the Original view must follow.
+        reader.ExecuteVoice(VoiceCommandId.GoToPage, "2");
+        Check("reading position is on page 2", reader.ReadingPage == 1, $"reading page {reader.ReadingPage + 1}");
+        var modeOriginal = (RadioButton)reader.FindName("ModeOriginal");
+        modeOriginal.IsChecked = true;
+        Pump(400);
+        Check("Original view shows the page being read (page 2)", reader.OriginalViewPage == 1 && !reader.OriginalViewIsDetached,
+            $"viewed page {reader.OriginalViewPage + 1}, reading page {reader.ReadingPage + 1}");
+        var pageLabel = (TextBlock)reader.FindName("OriginalPageLabel");
+        Check("page indicator reads “page 2 of 2” while following", (pageLabel.Text ?? "").Contains("page 2 of 2"), pageLabel.Text ?? "");
+        var name = "reader-original-following-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+
+        // Manual browsing is intentional and distinguished from the reading position.
+        ((Button)reader.FindName("OriginalPrevPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(300);
+        Check("manual browsing shows the chosen page (page 1)", reader.OriginalViewPage == 0, $"viewed page {reader.OriginalViewPage + 1}");
+        Check("manual browsing detaches the view from the reading position", reader.OriginalViewIsDetached && reader.ReadingPage == 1,
+            $"detached {reader.OriginalViewIsDetached}, reading page {reader.ReadingPage + 1}");
+        Check("detached view says which page is viewed and which is read",
+            (pageLabel.Text ?? "").Contains("Viewing page 1 of 2") && (pageLabel.Text ?? "").Contains("reading is on page 2"), pageLabel.Text ?? "");
+        Check("“Return to reading page” appears only when detached", ((Button)reader.FindName("ReturnToReadingPage")).IsVisible, "visible");
+        name = "reader-original-detached-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+
+        // While detached, the reading moving on does not pull the view away.
+        reader.ExecuteVoice(VoiceCommandId.GoToPage, "1");
+        Pump(200);
+        Check("reading coming back to the viewed page re-attaches the view", !reader.OriginalViewIsDetached && reader.OriginalViewPage == 0,
+            $"detached {reader.OriginalViewIsDetached}, viewed {reader.OriginalViewPage + 1}, reading {reader.ReadingPage + 1}");
+        ((Button)reader.FindName("OriginalNextPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(200);
+        Check("browsing away again detaches", reader.OriginalViewIsDetached, $"viewed {reader.OriginalViewPage + 1}, reading {reader.ReadingPage + 1}");
+        ((Button)reader.FindName("ReturnToReadingPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(200);
+        Check("Return to reading page shows the reading page and follows again", !reader.OriginalViewIsDetached && reader.OriginalViewPage == reader.ReadingPage,
+            $"viewed {reader.OriginalViewPage + 1}, reading {reader.ReadingPage + 1}");
+
+        // Follow off: reading never changes the viewed page.
+        var follow = (CheckBox)reader.FindName("FollowReading");
+        follow.IsChecked = false;
+        reader.ExecuteVoice(VoiceCommandId.GoToPage, "2");
+        Pump(200);
+        Check("with Follow reading off the viewed page stays", reader.OriginalViewPage == 0 && reader.ReadingPage == 1,
+            $"viewed {reader.OriginalViewPage + 1}, reading {reader.ReadingPage + 1}");
+        follow.IsChecked = true;
+        Pump(200);
+        Check("switching Follow reading back on returns to the reading page", reader.OriginalViewPage == reader.ReadingPage,
+            $"viewed {reader.OriginalViewPage + 1}, reading {reader.ReadingPage + 1}");
+
+        // Collapsible panels: position, highlight and speech untouched.
+        var sentenceBefore = reader.HighlightedSentence;
+        var pageBefore = reader.ReadingPage;
+        reader.SetPlaybackCollapsed(true, announce: false);
+        reader.SetOriginalControlsCollapsed(true, announce: false);
+        Pump(200);
+        Check("collapsed playback keeps a visible play/pause and stop control", ((Button)reader.FindName("PlayButton")).IsVisible && ((Button)reader.FindName("StopButton")).IsVisible, "visible");
+        Check("collapsed playback keeps a visible expand button", ((Button)reader.FindName("PlaybackToggle")).IsVisible, "visible");
+        Check("playback panel is collapsed", !((FrameworkElement)reader.FindName("PlaybackPanel")).IsVisible, "collapsed");
+        Check("original page controls are collapsed but the page indicator stays",
+            !((FrameworkElement)reader.FindName("OriginalControlsPanel")).IsVisible && ((TextBlock)reader.FindName("OriginalPageLabel")).IsVisible, "ok");
+        Check("collapsing panels preserves the reading position", reader.ReadingPage == pageBefore, $"page {reader.ReadingPage + 1}");
+        Check("collapsing panels preserves the highlighted sentence", reader.HighlightedSentence == sentenceBefore, $"sentence {reader.HighlightedSentence}");
+        Check("collapsing panels does not change speech playback", (services.Speaker.IsReading, services.Speaker.IsPaused()) == speechBefore,
+            $"reading {services.Speaker.IsReading} (speech is not started in the harness: the CI runner has no audio device)");
+        name = "reader-original-panels-collapsed-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+
+        // Distraction-free reading.
+        reader.SetDistractionFree(true, announce: false);
+        Pump(300);
+        Check("distraction-free hides the toolbar", !((FrameworkElement)reader.FindName("Toolbar")).IsVisible, "hidden");
+        Check("distraction-free keeps play/pause and a visible exit control",
+            ((Button)reader.FindName("PlayButton")).IsVisible && ((Button)reader.FindName("ExitDistractionFree")).IsVisible, "visible");
+        Check("distraction-free preserves the reading position and highlight",
+            reader.ReadingPage == pageBefore && reader.HighlightedSentence == sentenceBefore, $"page {reader.ReadingPage + 1}, sentence {reader.HighlightedSentence}");
+        name = "reader-original-distraction-free-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+        ((RadioButton)reader.FindName("ModeReading")).IsChecked = true;
+        Pump(300);
+        name = "reader-reading-distraction-free-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+        reader.SetDistractionFree(false, announce: false);
+        reader.SetPlaybackCollapsed(false, announce: false);
+        reader.SetOriginalControlsCollapsed(false, announce: false);
+        Pump(300);
+        Check("leaving distraction-free restores the toolbar", ((FrameworkElement)reader.FindName("Toolbar")).IsVisible, "visible");
+        name = "reader-reading-full-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+
+        // Smallest supported window: the reading area must remain usable.
+        Render(shellContent, 940, 600, 1.0, output, "reader-reading-full-940x600");
+        Renders.Add("reader-reading-full-940x600.png");
+        var textHeight = Bounds((FrameworkElement)reader.FindName("DocViewer"), reader).Height;
+        Check("reading area stays usable at the minimum window size (≥ 200 px)", textHeight >= 200, $"text area {textHeight:0.#} px");
+
+        ThemeManager.Apply(ThemeMode.HighContrast, false);
+        name = "reader-reading-highcontrast-1280x860";
+        Render(shellContent, 1280, 860, 1.0, output, name);
+        Renders.Add($"{name}.png");
+        ThemeManager.Apply(ThemeMode.Light, false);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static void Check(string check, bool passed, string detail) => Checks.Add((check, passed, detail));
+
+    private static T? FindByName<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        if (root is T t && t.Name == name) return t;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindByName<T>(VisualTreeHelper.GetChild(root, i), name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static List<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        var list = new List<T>();
+        if (root is T t) list.Add(t);
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) list.AddRange(Descendants<T>(VisualTreeHelper.GetChild(root, i)));
+        return list;
+    }
+
+    private static Rect Bounds(FrameworkElement element, Visual root) =>
+        element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    private static void Render(FrameworkElement element, int width, int height, double density, string output, string name)
+    {
+        element.Width = width;
+        element.Height = height;
+        element.Measure(new Size(width, height));
+        element.Arrange(new Rect(0, 0, width, height));
+        element.UpdateLayout();
+        var dpi = 96 * density;
+        var bitmap = new RenderTargetBitmap((int)Math.Round(width * density), (int)Math.Round(height * density), dpi, dpi, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(Path.Combine(output, name + ".png"));
+        encoder.Save(stream);
+    }
+}

@@ -9,8 +9,11 @@
         Closing="MainWindow_OnClosing">
     <Grid>
         <Grid.ColumnDefinitions>
-            <!-- Sidebar navigation (TA-001A §4): clean, labelled, keyboard-first -->
-            <ColumnDefinition Width="240"/>
+            <!-- Sidebar navigation (TA-001A §4): clean, labelled, keyboard-first.
+                 UI correction 2: the first column's width is driven by the sidebar state
+                 (expanded 240 / compact rail 64 / hidden 0); the content column takes
+                 whatever the sidebar releases. -->
+            <ColumnDefinition x:Name="SidebarColumn" Width="240"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -19,14 +22,15 @@
         </Grid.RowDefinitions>
 
         <!-- ================= Sidebar ================= -->
-        <Border Grid.Column="0" Grid.Row="0"
+        <Border x:Name="Sidebar" Grid.Column="0" Grid.Row="0"
                 Background="{DynamicResource Tobi.Surface}"
                 BorderBrush="{DynamicResource Tobi.Border}"
-                BorderThickness="0,0,1,0">
+                BorderThickness="0,0,1,0"
+                AutomationProperties.Name="Navigation">
             <DockPanel>
-                <!-- Brand -->
-                <StackPanel DockPanel.Dock="Top" Margin="18,22,18,10">
-                    <TextBlock Text="Tobi Assistant"
+                <!-- Brand (expanded state only) -->
+                <StackPanel x:Name="BrandPanel" DockPanel.Dock="Top" Margin="18,22,18,10">
+                    <TextBlock Text="Tobi Assistant" TextWrapping="NoWrap"
                                FontSize="24" FontWeight="Bold"
                                Foreground="{DynamicResource Tobi.Text}"
                                AutomationProperties.HeadingLevel="Level1"/>
@@ -35,8 +39,9 @@
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                 </StackPanel>
 
-                <!-- Navigation -->
-                <StackPanel DockPanel.Dock="Top" Margin="0,8">
+                <!-- Navigation: each button keeps its FULL accessible name in every state;
+                     only the visible label shortens in the compact rail. -->
+                <StackPanel x:Name="NavPanel" DockPanel.Dock="Top" Margin="0,8">
                     <Button x:Name="NavHome" Style="{StaticResource Tobi.NavButton}"
                             Content="_Home" Click="NavHome_Click"
                             AutomationProperties.HelpText="Continue reading and quick actions"/>
@@ -57,8 +62,8 @@
                             AutomationProperties.HelpText="Speech, appearance, privacy"/>
                 </StackPanel>
 
-                <!-- Version / privacy footer -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="18,10,18,16">
+                <!-- Version / privacy footer (expanded state only) -->
+                <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom" Margin="18,10,18,16">
                     <TextBlock x:Name="VersionLabel" FontSize="12"
                                Foreground="{DynamicResource Tobi.TextSubtle}"/>
                     <TextBlock Text="All processing happens on this PC."
@@ -81,6 +86,12 @@
                 BorderThickness="0,1,0,0"
                 Padding="16,10">
             <DockPanel>
+                <!-- UI correction 2: the sidebar toggle lives in the status bar, outside the
+                     sidebar, so it stays reachable when the navigation is hidden. -->
+                <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Content="_Navigation" Style="{StaticResource Tobi.ToolButton}"
+                        MinHeight="40" Margin="0,0,8,0" Click="SidebarToggle_Click"
+                        AutomationProperties.Name="Navigation width"
+                        AutomationProperties.HelpText="Changes the navigation between expanded, compact and hidden. Control B does the same; Control Shift B expands it again."/>
                 <Button x:Name="TalkButton" DockPanel.Dock="Left" Content="_Hold to talk (F9)"
                         MinHeight="40" Padding="14,4" Margin="0,0,14,0" Click="TalkButton_Click"
                         PreviewMouseLeftButtonDown="TalkButton_Down" PreviewMouseLeftButtonUp="TalkButton_Up"

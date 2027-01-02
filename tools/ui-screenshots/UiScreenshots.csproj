@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Windows UI regression renders: builds the real views of the app on Windows (real WPF
+       layout and rendering, offscreen — no window is shown), checks layout rules and writes
+       PNG renders at several window sizes, themes, font scales and pixel densities.
+       Run by CI (.github/workflows/windows.yml, job "screenshots"); never shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TobiAssistant.Tools.UiScreenshots</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\apps\windows\src\TobiAssistant\TobiAssistant.csproj" />
+  </ItemGroup>
+
+</Project>

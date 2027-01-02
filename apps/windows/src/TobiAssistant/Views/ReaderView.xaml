@@ -19,7 +19,7 @@
              and can never push the Reading/Original controls off screen.
              Secondary actions (reprocess, bookmarks, export, share) live in
              the accessible More menu. -->
-        <Border Grid.Row="0" Background="{DynamicResource Tobi.Surface}"
+        <Border x:Name="Toolbar" Grid.Row="0" Background="{DynamicResource Tobi.Surface}"
                 BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="0,0,0,1"
                 Padding="10,6">
             <DockPanel>
@@ -99,73 +99,105 @@
                     <Canvas x:Name="HighlightCanvas" IsHitTestVisible="False"/>
                 </Grid>
             </ScrollViewer>
+            <!-- Original-view page bar (UI correction 3): the page indicator and the
+                 toggle are always visible; the page / zoom buttons collapse as one group. -->
             <Border Grid.Row="1" Background="{DynamicResource Tobi.Surface}"
                     BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="0,1,0,0"
                     Padding="10,6">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <TextBlock Text="Original page " VerticalAlignment="Center"/>
-                    <TextBlock x:Name="OriginalPageNumber" Text="1" VerticalAlignment="Center"
-                               FontWeight="Bold" Margin="4,0"/>
-                    <TextBlock x:Name="OriginalPageTotal" Text=" of 1" VerticalAlignment="Center"/>
-                    <Button Content="_Previous page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalPrevPage_Click"/>
-                    <Button Content="_Next page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalNextPage_Click"/>
-                    <Button Content="Zoom _out" Style="{StaticResource Tobi.ToolButton}" Click="ZoomOut_Click"/>
-                    <Button Content="Zoom _in" Style="{StaticResource Tobi.ToolButton}" Click="ZoomIn_Click"/>
-                    <Button Content="_Fit page" Style="{StaticResource Tobi.ToolButton}" Click="ZoomFit_Click"/>
-                </StackPanel>
+                <DockPanel>
+                    <Button x:Name="OriginalControlsToggle" DockPanel.Dock="Right" Style="{StaticResource Tobi.ToolButton}"
+                            Click="OriginalControlsToggle_Click" MinHeight="40"
+                            AutomationProperties.Name="Original page controls"
+                            AutomationProperties.HelpText="Show or hide the previous page, next page and zoom buttons"/>
+                    <StackPanel DockPanel.Dock="Right" x:Name="OriginalControlsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="OriginalPrevPage" Content="_Previous page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalPrevPage_Click" MinHeight="40" AutomationProperties.Name="Previous original page"/>
+                        <Button x:Name="OriginalNextPage" Content="_Next page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalNextPage_Click" MinHeight="40" AutomationProperties.Name="Next original page"/>
+                        <Button Content="Zoom _out" Style="{StaticResource Tobi.ToolButton}" Click="ZoomOut_Click" MinHeight="40"/>
+                        <Button Content="Zoom _in" Style="{StaticResource Tobi.ToolButton}" Click="ZoomIn_Click" MinHeight="40"/>
+                        <Button Content="_Fit page" Style="{StaticResource Tobi.ToolButton}" Click="ZoomFit_Click" MinHeight="40"/>
+                    </StackPanel>
+                    <Button x:Name="ReturnToReadingPage" DockPanel.Dock="Right" Style="{StaticResource Tobi.ToolButton}"
+                            Click="ReturnToPosition_Click" MinHeight="40" Margin="12,0,0,0" Visibility="Collapsed"
+                            Content="_Return to reading page"
+                            AutomationProperties.HelpText="Show the page that is being read and follow the reading again"/>
+                    <!-- Page 2 of 5, or: Viewing page 1 of 5, reading is on page 2 (after manual browsing) -->
+                    <TextBlock x:Name="OriginalPageLabel" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Original page shown"/>
+                    <Border/>
+                </DockPanel>
             </Border>
         </Grid>
 
-        <!-- ============ Playback control bar (§4) ============ -->
-        <Border Grid.Row="3" Background="{DynamicResource Tobi.Surface}"
+        <!-- ============ Playback bar (§4; UI correction 3) ============
+             The compact row is ALWAYS visible: reading position, play / pause, stop and
+             the expand button. The navigation buttons, follow-reading and speed slider
+             live in a panel that collapses independently, so collapsing never touches the
+             reading position, the highlight or speech. -->
+        <Border Grid.Row="3" x:Name="PlaybackBar" Background="{DynamicResource Tobi.Surface}"
                 BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="0,1,0,0"
-                Padding="12,8">
+                Padding="12,6">
             <StackPanel>
-                <DockPanel Margin="0,0,0,4">
+                <DockPanel>
                     <TextBlock x:Name="PositionText" Text="" DockPanel.Dock="Left"
-                               FontSize="15" VerticalAlignment="Center"
-                               Foreground="{DynamicResource Tobi.Text}"/>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <CheckBox x:Name="FollowReading" Content="_Follow reading" IsChecked="True"
-                                  FontSize="14" Checked="FollowReading_Changed" Unchecked="FollowReading_Changed"
-                                  AutomationProperties.HelpText="Keep the sentence being spoken visible automatically"/>
-                        <Button Content="Return to _position" Style="{StaticResource Tobi.ToolButton}"
-                                Click="ReturnToPosition_Click"
-                                AutomationProperties.HelpText="Scroll back to the sentence being read"/>
+                               FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0"
+                               TextTrimming="CharacterEllipsis" MaxWidth="620"
+                               Foreground="{DynamicResource Tobi.Text}"
+                               AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Reading position"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="ExitDistractionFree" Content="E_xit distraction-free" Style="{StaticResource Tobi.ToolButton}"
+                                Click="DistractionFree_Click" MinHeight="40" Visibility="Collapsed"
+                                AutomationProperties.HelpText="Show the toolbar, search and playback controls again"/>
+                        <Button x:Name="PlayButton" Content="_Read aloud" Style="{StaticResource Tobi.ButtonPrimary}"
+                                Click="PlayPause_Click" MinWidth="150" MinHeight="40" Padding="16,6" FontSize="18"
+                                AutomationProperties.HelpText="Starts, pauses and resumes reading"/>
+                        <Button x:Name="StopButton" Content="_Stop" Style="{StaticResource Tobi.ToolButton}" Click="Stop_Click" MinHeight="40"
+                                AutomationProperties.HelpText="Stops reading and keeps your position"/>
+                        <Button x:Name="PlaybackToggle" Style="{StaticResource Tobi.ToolButton}"
+                                Click="PlaybackToggle_Click" MinHeight="40" Margin="8,0,0,0"
+                                AutomationProperties.Name="Playback controls"
+                                AutomationProperties.HelpText="Show or hide the sentence, paragraph and page buttons, follow-reading and the speed slider"/>
                     </StackPanel>
                     <Border/>
                 </DockPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="PlayButton" Content="_Read aloud" Style="{StaticResource Tobi.ButtonPrimary}"
-                            Click="PlayPause_Click" MinWidth="170"
-                            AutomationProperties.HelpText="Starts, pauses and resumes reading"/>
-                    <Button Content="_Stop" Style="{StaticResource Tobi.ToolButton}" Click="Stop_Click" MinHeight="48"
-                            AutomationProperties.HelpText="Stops reading and keeps your position"/>
-                    <Button Content="«" Style="{StaticResource Tobi.ToolButton}" Click="PreviousPage_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Previous page"/>
-                    <Button Content="‹¶" Style="{StaticResource Tobi.ToolButton}" Click="PreviousParagraph_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Previous paragraph"/>
-                    <Button Content="‹" Style="{StaticResource Tobi.ToolButton}" Click="PreviousSentence_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Previous sentence"/>
-                    <Button Content="›" Style="{StaticResource Tobi.ToolButton}" Click="NextSentence_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Next sentence"/>
-                    <Button Content="¶›" Style="{StaticResource Tobi.ToolButton}" Click="NextParagraph_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Next paragraph"/>
-                    <Button Content="»" Style="{StaticResource Tobi.ToolButton}" Click="NextPage_Click"
-                            FontSize="22" MinHeight="48"
-                            AutomationProperties.Name="Next page"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" HorizontalAlignment="Center">
-                    <TextBlock Text="Reading speed:" VerticalAlignment="Center" FontSize="15" Margin="0,0,10,0"/>
-                    <Slider x:Name="SpeedSlider" Width="320" Minimum="0.5" Maximum="3.0"
-                            ValueChanged="SpeedSlider_OnValueChanged"
-                            AutomationProperties.Name="Reading speed"/>
-                    <TextBlock x:Name="SpeedLabel" Text="1.0x" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <StackPanel x:Name="PlaybackPanel">
+                    <DockPanel Margin="0,6,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <CheckBox x:Name="FollowReading" Content="_Follow reading" IsChecked="True"
+                                      FontSize="14" Checked="FollowReading_Changed" Unchecked="FollowReading_Changed"
+                                      AutomationProperties.HelpText="Keep the sentence being spoken visible automatically, and turn the Original view to the page being read"/>
+                            <Button Content="Return to _position" Style="{StaticResource Tobi.ToolButton}"
+                                    Click="ReturnToPosition_Click"
+                                    AutomationProperties.HelpText="Go back to the sentence being read"/>
+                        </StackPanel>
+                        <Border/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="«" Style="{StaticResource Tobi.ToolButton}" Click="PreviousPage_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Previous page"/>
+                        <Button Content="‹¶" Style="{StaticResource Tobi.ToolButton}" Click="PreviousParagraph_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Previous paragraph"/>
+                        <Button Content="‹" Style="{StaticResource Tobi.ToolButton}" Click="PreviousSentence_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Previous sentence"/>
+                        <Button Content="›" Style="{StaticResource Tobi.ToolButton}" Click="NextSentence_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Next sentence"/>
+                        <Button Content="¶›" Style="{StaticResource Tobi.ToolButton}" Click="NextParagraph_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Next paragraph"/>
+                        <Button Content="»" Style="{StaticResource Tobi.ToolButton}" Click="NextPage_Click"
+                                FontSize="22" MinHeight="48"
+                                AutomationProperties.Name="Next page"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0" HorizontalAlignment="Center">
+                        <TextBlock Text="Reading speed:" VerticalAlignment="Center" FontSize="15" Margin="0,0,10,0"/>
+                        <Slider x:Name="SpeedSlider" Width="320" Minimum="0.5" Maximum="3.0"
+                                ValueChanged="SpeedSlider_OnValueChanged"
+                                AutomationProperties.Name="Reading speed"/>
+                        <TextBlock x:Name="SpeedLabel" Text="1.0x" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
         </Border>

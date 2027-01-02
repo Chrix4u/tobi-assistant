@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Microsoft.Win32;
 using TobiAssistant.Core;
+using TobiAssistant.Core.Reading;
 using TobiAssistant.Windows.Services;
 
 using System;
@@ -47,6 +48,15 @@ public partial class ReaderView : UserControl
     private double _originalScale = 1.0;
     private System.Drawing.Bitmap? _originalBitmap;
 
+    /// <summary>UI correction 4: which page the Original view shows relative to the page
+    /// being read (follows while "Follow reading" is on; detached by manual browsing).</summary>
+    private PageFollowPolicy _pageFollow = new();
+
+    /// <summary>UI correction 3: panel states.</summary>
+    public bool IsPlaybackCollapsed => PlaybackPanel.Visibility != Visibility.Visible;
+    public bool AreOriginalControlsCollapsed => OriginalControlsPanel.Visibility != Visibility.Visible;
+    public bool IsDistractionFree { get; private set; }
+
     public ReaderView(MainWindow window, AppServices services, long documentId)
     {
         InitializeComponent();
@@ -57,6 +67,9 @@ public partial class ReaderView : UserControl
         LoadDocument();
         SpeedSlider.Value = _services.Settings.Settings.SpeechRate;
         UpdateSpeedLabel();
+        // UI correction 3: the user's panel choices are remembered.
+        SetPlaybackCollapsed(_services.Settings.Settings.ReaderPlaybackCollapsed, announce: false);
+        SetOriginalControlsCollapsed(_services.Settings.Settings.ReaderOriginalControlsCollapsed, announce: false);
     }
 
     private void LoadDocument()
@@ -134,7 +147,6 @@ public partial class ReaderView : UserControl
         }
 
         DocViewer.Document = flowDocument;
-        OriginalPageTotal.Text = $" of {_document.PageCount}";
         TitleText.Text = _document.Title;
         // P1-01: the toolbar truncates long titles visually, but the tooltip
         // and the accessible name always carry the FULL document title.
@@ -143,7 +155,10 @@ public partial class ReaderView : UserControl
 
         var saved = _services.Library.GetDocument(_documentId)?.ReadingPosition ?? -1;
         _currentSentence = saved >= 0 && saved < _sentenceTexts.Count ? saved : 0;
-        _originalPage = Math.Clamp(_index.At(_currentSentence)?.PageIndex ?? 0, 0, Math.Max(0, _document.PageCount - 1));
+        var readingPage = Math.Clamp(_index.At(_currentSentence)?.PageIndex ?? 0, 0, Math.Max(0, _document.PageCount - 1));
+        _pageFollow = new PageFollowPolicy(readingPage) { };
+        _originalPage = readingPage;
+        UpdateOriginalPageLabel();
         AnnounceLowConfidenceIfNeeded();
         SetHighlight(_currentSentence, scrollTo: true, announce: false);
         UpdatePositionText();
@@ -179,6 +194,7 @@ public partial class ReaderView : UserControl
             OnSentenceStarted = i => Dispatcher.Invoke(() =>
             {
                 _currentSentence = i;
+                FollowOriginalPage();                       // UI correction 4: the Original view turns to the page being read
                 SetHighlight(i, scrollTo: true, announce: false);
                 UpdatePositionText();
                 _services.Library.SaveReadingPosition(_documentId, i);
@@ -206,6 +222,7 @@ public partial class ReaderView : UserControl
         var wasReading = _services.Speaker.IsReading;
         _services.Speaker.StopReading();
         _currentSentence = bounded;
+        FollowOriginalPage();                               // a skip moves the reading position: the view follows again
         SetHighlight(bounded, scrollTo: true, announce: true);
         UpdatePositionText();
         AnnounceLowConfidenceIfNeeded();
@@ -359,24 +376,56 @@ public partial class ReaderView : UserControl
 
     private void FollowReading_Changed(object sender, RoutedEventArgs e)
     {
-        // §3: turning Follow back on recentres on the current sentence.
-        if (FollowReading.IsChecked == true)
-            SetHighlight(_currentSentence, scrollTo: true, announce: false);
+        // §3: turning Follow back on recentres on the current sentence — in both views.
+        _pageFollow.SetFollow(FollowReading.IsChecked == true);
+        if (ModeOriginal.IsChecked == true)
+            ShowOriginalPage(_pageFollow.ViewedPage);
+        SetHighlight(_currentSentence, scrollTo: true, announce: false);
     }
 
     private void ReturnToPosition_Click(object sender, RoutedEventArgs e)
     {
+        _pageFollow.ReturnToReading();
         if (ModeOriginal.IsChecked == true)
-        {
-            var page = _index.At(_currentSentence)?.PageIndex ?? 0;
-            ShowOriginalPage(page);
-        }
+            ShowOriginalPage(_pageFollow.ViewedPage);
         else
-        {
             SetHighlight(_currentSentence, scrollTo: true, announce: false);
-        }
         _window.SetStatus("Returned to the current reading position.", speak: false);
     }
+
+    // ------------------------------------------------------- UI correction 4: Original view follows the reading page
+
+    /// <summary>
+    /// Called whenever the reading position may have moved to another page. With "Follow
+    /// reading" on and the view not detached by manual browsing, the Original view turns to
+    /// the page being read; after manual browsing it stays where the user put it and says so.
+    /// </summary>
+    private void FollowOriginalPage()
+    {
+        var readingPage = _index.At(_currentSentence)?.PageIndex ?? 0;
+        var (page, changed) = _pageFollow.OnReadingPageChanged(readingPage, _document.PageCount);
+        if (changed && ModeOriginal.IsChecked == true) ShowOriginalPage(page);
+        else UpdateOriginalPageLabel();
+    }
+
+    /// <summary>"Original view: page 2 of 5" or "Viewing page 1 of 5 — reading is on page 2".</summary>
+    private void UpdateOriginalPageLabel()
+    {
+        var detached = _pageFollow.IsDetached;
+        OriginalPageLabel.Text = (_pageFollow.IsDetached ? "" : "Original view: ") +
+                                 PageFollowPolicy.Describe(_originalPage, _pageFollow.ReadingPage, _document.PageCount, detached);
+        OriginalPageLabel.FontWeight = detached ? FontWeights.SemiBold : FontWeights.Normal;
+        ReturnToReadingPage.Visibility = detached ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The page the Original view should show now (reading page unless the user browsed).</summary>
+    public int OriginalViewPage => _originalPage;
+    /// <summary>The page the spoken sentence is on.</summary>
+    public int ReadingPage => _pageFollow.ReadingPage;
+    /// <summary>True after manual page browsing, until the user returns to the reading position.</summary>
+    public bool OriginalViewIsDetached => _pageFollow.IsDetached;
+    /// <summary>The sentence currently highlighted (null when none) — for UI regression checks.</summary>
+    public int? HighlightedSentence => _highlighted == null ? null : _runs.FirstOrDefault(r => r.Run == _highlighted).Global;
 
     // ------------------------------------------------------------- view modes
 
@@ -393,8 +442,9 @@ public partial class ReaderView : UserControl
         if (OriginalPanel == null || DocViewer == null) return;
         OriginalPanel.Visibility = Visibility.Visible;
         DocViewer.Visibility = Visibility.Collapsed;
-        _originalPage = _index.At(_currentSentence)?.PageIndex ?? 0;
-        ShowOriginalPage(_originalPage);
+        // Entering the Original view shows the page being read and follows the reading again.
+        _pageFollow.ReturnToReading();
+        ShowOriginalPage(_pageFollow.ViewedPage);
     }
 
     /// <summary>Renders the original page (PDFium for PDFs, stored image for
@@ -403,7 +453,7 @@ public partial class ReaderView : UserControl
     private void ShowOriginalPage(int pageIndex)
     {
         _originalPage = Math.Clamp(pageIndex, 0, Math.Max(0, _document.PageCount - 1));
-        OriginalPageNumber.Text = (_originalPage + 1).ToString();
+        UpdateOriginalPageLabel();
 
         var page = _document.Pages.FirstOrDefault(p => p.PageIndex == _originalPage);
         _originalBitmap?.Dispose();
@@ -515,8 +565,86 @@ public partial class ReaderView : UserControl
         OriginalCanvasHost.LayoutTransform = new ScaleTransform(_originalScale, _originalScale);
     }
 
-    private void OriginalPrevPage_Click(object sender, RoutedEventArgs e) => ShowOriginalPage(_originalPage - 1);
-    private void OriginalNextPage_Click(object sender, RoutedEventArgs e) => ShowOriginalPage(_originalPage + 1);
+    /// <summary>Manual browsing: the view detaches from the reading position (and says so).</summary>
+    private void OriginalPrevPage_Click(object sender, RoutedEventArgs e) => BrowseOriginalPage(_originalPage - 1);
+    private void OriginalNextPage_Click(object sender, RoutedEventArgs e) => BrowseOriginalPage(_originalPage + 1);
+
+    private void BrowseOriginalPage(int pageIndex)
+    {
+        var page = _pageFollow.OnUserBrowsed(pageIndex, _document.PageCount);
+        ShowOriginalPage(page);
+        if (_pageFollow.IsDetached)
+            _window.SetStatus($"Viewing page {page + 1}. Reading is on page {_pageFollow.ReadingPage + 1}. " +
+                              "Use Return to reading page to follow the reading again.", speak: false);
+        else
+            _window.SetStatus($"Page {page + 1} of {_document.PageCount}. Following the reading.", speak: false);
+    }
+
+    // ------------------------------------------------------- UI correction 3: collapsible panels, distraction-free mode
+
+    /// <summary>
+    /// Shows or hides the playback panel (sentence / paragraph / page buttons, follow-reading,
+    /// speed slider). The compact row with play / pause, stop and the expand button stays.
+    /// Nothing here touches the reading position, the highlight or speech.
+    /// </summary>
+    public void SetPlaybackCollapsed(bool collapsed, bool announce)
+    {
+        PlaybackPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        PlaybackToggle.Content = collapsed ? "Show _playback controls" : "_Hide playback controls";
+        System.Windows.Automation.AutomationProperties.SetItemStatus(PlaybackToggle, collapsed ? "Collapsed" : "Expanded");
+        _services.Settings.Save(s => s.ReaderPlaybackCollapsed = collapsed);
+        if (collapsed) MoveFocusIfWithin(PlaybackPanel, PlayButton);
+        if (announce) _window.SetStatus(collapsed ? "Playback controls hidden." : "Playback controls shown.");
+    }
+
+    /// <summary>Shows or hides the Original-view page and zoom buttons (the page indicator stays).</summary>
+    public void SetOriginalControlsCollapsed(bool collapsed, bool announce)
+    {
+        OriginalControlsPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        OriginalControlsToggle.Content = collapsed ? "Show _page controls" : "_Hide page controls";
+        System.Windows.Automation.AutomationProperties.SetItemStatus(OriginalControlsToggle, collapsed ? "Collapsed" : "Expanded");
+        _services.Settings.Save(s => s.ReaderOriginalControlsCollapsed = collapsed);
+        if (collapsed) MoveFocusIfWithin(OriginalControlsPanel, OriginalControlsToggle);
+        if (announce) _window.SetStatus(collapsed ? "Page controls hidden." : "Page controls shown.");
+    }
+
+    /// <summary>
+    /// Distraction-free reading: toolbar, search and the playback panel disappear; only the
+    /// text (or the original page), the reading position and play / pause / stop remain, with
+    /// a visible "Exit distraction-free" button. Esc or Control Shift D leaves the mode.
+    /// </summary>
+    public void SetDistractionFree(bool on, bool announce)
+    {
+        IsDistractionFree = on;
+        Toolbar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        SearchPanel.Visibility = Visibility.Collapsed;
+        ResultsList.Visibility = Visibility.Collapsed;
+        if (on) { SetPlaybackCollapsed(true, announce: false); SetOriginalControlsCollapsed(true, announce: false); }
+        PlaybackToggle.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        OriginalControlsToggle.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        ExitDistractionFree.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (on) { MoveFocusIfWithin(Toolbar, PlayButton); MoveFocusIfWithin(PlaybackPanel, PlayButton); }
+        // Keep the sentence being read in view after the layout change.
+        SetHighlight(_currentSentence, scrollTo: FollowReading.IsChecked == true, announce: false);
+        if (ModeOriginal.IsChecked == true) RefreshOriginalHighlight();
+        if (announce) _window.SetStatus(on
+            ? "Distraction-free reading. Only the text and the play button are shown. Press Escape or Control Shift D to leave."
+            : "Distraction-free reading off.");
+    }
+
+    /// <summary>Keyboard focus must never stay on a control that was just collapsed.</summary>
+    private static void MoveFocusIfWithin(FrameworkElement panel, System.Windows.IInputElement fallback)
+    {
+        if (!panel.IsVisible && panel.IsKeyboardFocusWithin) Keyboard.Focus(fallback);
+    }
+
+    private void PlaybackToggle_Click(object sender, RoutedEventArgs e) =>
+        SetPlaybackCollapsed(!IsPlaybackCollapsed, announce: true);
+
+    private void OriginalControlsToggle_Click(object sender, RoutedEventArgs e) =>
+        SetOriginalControlsCollapsed(!AreOriginalControlsCollapsed, announce: true);
+
+    private void DistractionFree_Click(object sender, RoutedEventArgs e) => SetDistractionFree(false, announce: true);
 
     private void ZoomIn_Click(object sender, RoutedEventArgs e)
     {
@@ -598,6 +726,27 @@ public partial class ReaderView : UserControl
         {
             SearchPanel.Visibility = Visibility.Visible;
             SearchBox.Focus();
+            e.Handled = true;
+        }
+        // UI correction 3: panel and mode shortcuts
+        else if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            SetDistractionFree(!IsDistractionFree, announce: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && IsDistractionFree)
+        {
+            SetDistractionFree(false, announce: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.P && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            SetPlaybackCollapsed(!IsPlaybackCollapsed, announce: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.O && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            SetOriginalControlsCollapsed(!AreOriginalControlsCollapsed, announce: true);
             e.Handled = true;
         }
     }

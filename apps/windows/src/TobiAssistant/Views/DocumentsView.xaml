@@ -1,15 +1,17 @@
 <UserControl x:Class="TobiAssistant.Windows.Views.DocumentsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svc="clr-namespace:TobiAssistant.Windows.Services"
              Background="{DynamicResource Tobi.Background}"
              Focusable="True">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>   <!-- 0 header -->
+            <RowDefinition Height="Auto"/>   <!-- 1 search -->
+            <RowDefinition Height="Auto"/>   <!-- 2 type / status / sort / bookmarked -->
+            <RowDefinition Height="Auto"/>   <!-- 3 reading-date filters: their own row (UI correction 1) -->
+            <RowDefinition Height="*"/>      <!-- 4 document list -->
+            <RowDefinition Height="Auto"/>   <!-- 5 actions -->
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -34,7 +36,7 @@
         </StackPanel>
 
         <!-- Filter row -->
-        <WrapPanel Grid.Row="2" Margin="4,0,4,8">
+        <WrapPanel Grid.Row="2" x:Name="FilterRow" Margin="4,0,4,8">
             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                 <TextBlock Text="Type:" VerticalAlignment="Center"/>
                 <ComboBox x:Name="TypeFilter" Width="150" SelectionChanged="Filter_Changed"
@@ -66,40 +68,58 @@
             </StackPanel>
             <CheckBox x:Name="BookmarkedOnly" Content="Bookmarked only" Checked="Filter_Changed"
                       Unchecked="Filter_Changed" VerticalAlignment="Center"/>
-            <Button Content="_Reading dates…" Style="{StaticResource Tobi.ToolButton}" Click="ToggleDates_Click"
-                    AutomationProperties.HelpText="Filter by the date a document was actually read"/>
+            <Button x:Name="ToggleDatesButton" Style="{StaticResource Tobi.ToolButton}" Click="ToggleDates_Click"
+                    AutomationProperties.Name="Show or hide the reading-date filters"
+                    AutomationProperties.HelpText="Filter by the date a document was imported, last opened or actually read"/>
         </WrapPanel>
 
-        <!-- Reading-date filters (collapsible) -->
-        <WrapPanel Grid.Row="2" x:Name="DateFilters" Visibility="Collapsed" Margin="4,44,4,8">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Imported from:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="ImportFrom" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Imported after this date"/>
-                <TextBlock Text="to:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="ImportTo" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Imported before this date"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
-                <TextBlock Text="Last opened from:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="OpenedFrom" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Last opened after this date"/>
-                <TextBlock Text="to:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="OpenedTo" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Last opened before this date"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
-                <TextBlock Text="Read on from:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="ReadFrom" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Actually read on or after this date"/>
-                <TextBlock Text="to:" VerticalAlignment="Center"/>
-                <DatePicker x:Name="ReadTo" Width="140" SelectedDateChanged="Filter_Changed"
-                            AutomationProperties.Name="Actually read on or before this date"/>
-            </StackPanel>
-        </WrapPanel>
+        <!-- Reading-date filters (collapsible) — Windows UI correction 1.
+             An independent layout row: it can never overlap the filter row above,
+             whatever width that row wraps to. Each date-range group (label, from, to) is
+             ONE unit of the wrapping panel, so a group moves to the next line as a whole
+             instead of splitting a label from its pickers. -->
+        <StackPanel Grid.Row="3" x:Name="DateFilters" Visibility="Collapsed" Margin="4,2,4,8">
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,4">
+                    <TextBlock Text="Imported from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="ImportFrom" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Imported on or after"
+                                AutomationProperties.HelpText="Only documents imported on or after this date"/>
+                    <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="ImportTo" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Imported on or before"
+                                AutomationProperties.HelpText="Only documents imported on or before this date (inclusive)"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,4">
+                    <TextBlock Text="Last opened from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="OpenedFrom" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Last opened on or after"
+                                AutomationProperties.HelpText="Only documents last opened on or after this date"/>
+                    <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="OpenedTo" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Last opened on or before"
+                                AutomationProperties.HelpText="Only documents last opened on or before this date (inclusive)"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBlock Text="Read on from:" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="ReadFrom" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Actually read on or after"
+                                AutomationProperties.HelpText="Only documents actually read (speech started) on or after this date"/>
+                    <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" TextWrapping="NoWrap"/>
+                    <DatePicker x:Name="ReadTo" svc:NoWrapText.Scope="True"
+                                AutomationProperties.Name="Actually read on or before"
+                                AutomationProperties.HelpText="Only documents actually read on or before this date (inclusive)"/>
+                </StackPanel>
+            </WrapPanel>
+            <!-- a reversed range is explained, never silently matched against nothing -->
+            <TextBlock x:Name="DateRangeError" Visibility="Collapsed" Margin="8,4,0,0"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Tobi.Danger}"
+                       AutomationProperties.LiveSetting="Assertive"
+                       AutomationProperties.Name="Date filter problem"/>
+        </StackPanel>
 
         <!-- Document list (virtualized, §5) -->
-        <ListBox Grid.Row="3"
+        <ListBox Grid.Row="4"
                  x:Name="DocumentList"
                  SelectionMode="Single"
                  MouseDoubleClick="DocumentList_OnMouseDoubleClick"
@@ -107,7 +127,7 @@
                  AutomationProperties.Name="List of documents. Press Enter to open the selected document."/>
 
         <!-- Empty / loading states (§5) -->
-        <StackPanel Grid.Row="3" x:Name="EmptyState" Visibility="Collapsed"
+        <StackPanel Grid.Row="4" x:Name="EmptyState" Visibility="Collapsed"
                     HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
             <TextBlock Text="No documents match" FontSize="24" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,0,0,8"/>
@@ -115,12 +135,12 @@
                        HorizontalAlignment="Center" TextAlignment="Center"
                        Foreground="{DynamicResource Tobi.TextSubtle}"/>
         </StackPanel>
-        <TextBlock Grid.Row="3" x:Name="LoadingState" Text="Loading documents…" Visibility="Collapsed"
+        <TextBlock Grid.Row="4" x:Name="LoadingState" Text="Loading documents…" Visibility="Collapsed"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    AutomationProperties.LiveSetting="Polite"/>
 
         <!-- Actions -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,14,0,0">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,14,0,0">
             <Button Content="_Open" Style="{StaticResource Tobi.ButtonPrimary}" Click="Open_Click"
                     AutomationProperties.HelpText="Open the selected document in the reader"/>
             <Button Content="_Delete" Click="Delete_Click"

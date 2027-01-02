@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using TobiAssistant.Core.Reading;
 using TobiAssistant.Core.Voice;
 using Microsoft.Win32;
 using TobiAssistant.Windows.Services;
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
         ApplyTheme();
         VersionLabel.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
         ShowHome();
+        ApplySidebar(SidebarStates.Parse(_services.Settings.Settings.SidebarState), announce: false);
+        UiScale.Apply(_services.Settings.Settings.FontScale);
 
         // §4: first-run onboarding — shown once, spoken by the status flow.
         if (!_services.Settings.Settings.OnboardingDone)
@@ -54,6 +57,18 @@ public partial class MainWindow : Window
         // Push-to-talk (TA-MASTER-004 P0-1): F9 held = microphone open, F9 released = microphone closed.
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F9 && !_services.Voice.IsListening) { _services.Voice.StartListening(CurrentVoiceContext()); e.Handled = true; } };
         PreviewKeyUp += (_, e) => { if (e.Key == System.Windows.Input.Key.F9) { _services.Voice.StopListening(); e.Handled = true; } };
+        // UI correction 2: Ctrl+B cycles the navigation width, Ctrl+Shift+B always expands it,
+        // so the hidden state is always recoverable from the keyboard.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            {
+                ApplySidebar(e.KeyboardDevice.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)
+                    ? SidebarState.Expanded
+                    : SidebarStates.Next(_sidebarState), announce: true);
+                e.Handled = true;
+            }
+        };
 
         // TA-002: Tobi Screen resumes at launch when the user previously
         // consented (Settings -> Tobi Screen). The consent is never implied.
@@ -109,6 +124,98 @@ public partial class MainWindow : Window
             _services.Speaker.Say(message);
         }
     }
+
+    // ------------------------------------------------------------ UI correction 2: collapsible sidebar
+
+    private SidebarState _sidebarState = SidebarState.Expanded;
+    /// <summary>The sidebar's width state (expanded / compact / hidden).</summary>
+    public SidebarState SidebarWidth => _sidebarState;
+
+    private static readonly (string Full, string Short)[] NavLabels =
+    {
+        ("_Home", "Home"), ("My _Documents", "Docs"), ("_Reader", "Read"),
+        ("_Help", "Help"), ("_Braille", "Braille"), ("_Settings", "Settings"),
+    };
+
+    /// <summary>
+    /// Applies a sidebar state. The content column takes the released space automatically
+    /// (the first grid column is resized). In the compact rail the buttons show short
+    /// labels but keep their full accessible names; when hidden, the sidebar is collapsed,
+    /// so nothing inside it can hold or trap keyboard focus — focus moves to the content.
+    /// The choice is remembered and announced.
+    /// </summary>
+    public void ApplySidebar(SidebarState state, bool announce)
+    {
+        if (SidebarColumn == null || Sidebar == null) return;
+        _sidebarState = state;
+        var expanded = state == SidebarState.Expanded;
+        var hidden = state == SidebarState.Hidden;
+
+        SidebarColumn.Width = new GridLength(state switch { SidebarState.Expanded => 240, SidebarState.Compact => 72, _ => 0 });
+        Sidebar.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        BrandPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        SidebarFooter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        NavPanel.Margin = expanded ? new Thickness(0, 8, 0, 0) : new Thickness(4, 8, 4, 0);
+
+        var buttons = new[] { NavHome, NavDocuments, NavReader, NavHelp, NavBraille, NavSettings };
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            var button = buttons[i];
+            var (full, brief) = NavLabels[i];
+            var label = expanded ? full : brief;
+            if (!Equals(button.Content, label)) button.Content = label;
+            button.Padding = expanded ? new Thickness(16, 10, 16, 10) : new Thickness(4, 10, 4, 10);
+            button.HorizontalContentAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+            button.FontSize = expanded ? 17 : 14;
+            button.ToolTip = expanded ? null : full.Replace("_", "");
+            // The accessible name never changes: "My Documents" stays "My Documents".
+            System.Windows.Automation.AutomationProperties.SetName(button, full.Replace("_", ""));
+        }
+
+        System.Windows.Automation.AutomationProperties.SetItemStatus(SidebarToggle, state.ToString());
+        SidebarToggle.ToolTip = state switch
+        {
+            SidebarState.Expanded => "Navigation is expanded. Activate to make it compact.",
+            SidebarState.Compact => "Navigation is compact. Activate to hide it.",
+            _ => "Navigation is hidden. Activate to expand it."
+        };
+        _services.Settings.Save(s => s.SidebarState = SidebarStates.Name(state));
+
+        // Focus safety: a collapsed sidebar must never keep the keyboard focus.
+        if (hidden && IsFocusedWithin(Sidebar)) MoveFocusToContent();
+
+        if (announce) SetStatus(SidebarStates.Announce(state));
+    }
+
+    private static bool IsFocusedWithin(DependencyObject element)
+    {
+        if (element == null) return false;
+        var focused = System.Windows.Input.Keyboard.FocusedElement as DependencyObject;
+        while (focused != null)
+        {
+            if (ReferenceEquals(focused, element)) return true;
+            focused = focused is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(focused)
+                : LogicalTreeHelper.GetParent(focused);
+        }
+        return false;
+    }
+
+    private void MoveFocusToContent()
+    {
+        var target = NavHost.Content as System.Windows.IInputElement;
+        if (target != null && NavHost.Focusable) { NavHost.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First)); return; }
+        SidebarToggle.Focus();
+    }
+
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e) =>
+        ApplySidebar(SidebarStates.Next(_sidebarState), announce: true);
+
+    /// <summary>The view currently shown in the content area (for UI regression checks).</summary>
+    public object CurrentView => NavHost.Content;
+
+    /// <summary>The current settings (for UI regression checks).</summary>
+    public TobiSettings AppSettings => _services.Settings.Settings;
 
     public void ShowHome() => Navigate(new HomeView(this, _services), NavHome);
     public void ShowDocuments() => Navigate(new DocumentsView(this, _services), NavDocuments);
@@ -203,6 +310,9 @@ public partial class MainWindow : Window
         _services.Speaker.ApplySettings(_services.Settings.Settings);
         SetStatus($"Speech speed { _services.Settings.Settings.SpeechRate:0.00}.");
     }
+
+    /// <summary>Applies the user's font scale immediately (the Settings slider calls this).</summary>
+    public void ApplyFontScale() => UiScale.Apply(_services.Settings.Settings.FontScale);
 
     public void ShowReader(long documentId)
     {

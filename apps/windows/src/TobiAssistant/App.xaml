@@ -38,7 +38,7 @@
 
         <!-- =========== buttons -->
         <Style TargetType="Button">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Padding" Value="18,10"/>
             <Setter Property="Margin" Value="4,4"/>
             <Setter Property="MinHeight" Value="44"/>
@@ -180,7 +180,7 @@
 
         <!-- =========== inputs -->
         <Style TargetType="TextBox">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="Margin" Value="4"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
@@ -191,14 +191,14 @@
         </Style>
 
         <Style TargetType="CheckBox">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Margin" Value="8,6"/>
             <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Margin" Value="4"/>
             <Setter Property="MinHeight" Value="40"/>
@@ -210,9 +210,185 @@
             <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
         </Style>
 
+        <!-- =========== date picker (Windows UI correction 1) ===========
+             The implicit TextBlock style above (18 pt, wrapping) reaches into control
+             templates, so the default DatePicker's "Select a date" watermark and the
+             typed date wrapped inside a 140 px box, and the calendar glyph sat in a
+             narrow column of its own. Dedicated styles fix all three: one row of text
+             that never wraps (trimmed with an ellipsis instead), a square calendar
+             button that fills the field height and is centred vertically, the same
+             40 px minimum height as every other field, and a watermark that is
+             exposed to accessibility as the field's placeholder. -->
+        <Style x:Key="Tobi.DatePickerTextBox" TargetType="DatePickerTextBox">
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DatePickerTextBox">
+                        <Grid x:Name="WatermarkContent" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Background="Transparent">
+                            <ScrollViewer x:Name="PART_ContentElement"
+                                          BorderThickness="0" Padding="{TemplateBinding Padding}"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                          Background="{TemplateBinding Background}" Focusable="False"/>
+                            <!-- placeholder: one line, ellipsis when narrow, never wrapping -->
+                            <ContentControl x:Name="PART_Watermark" Opacity="0" IsHitTestVisible="False" Focusable="False"
+                                            Padding="{TemplateBinding Padding}">
+                                <ContentControl.Template>
+                                    <ControlTemplate TargetType="ContentControl">
+                                        <!-- Watermark is a plain property of DatePickerTextBox (not stylable):
+                                             when the control supplies none, the placeholder text below is shown. -->
+                                        <TextBlock x:Name="WatermarkText" Text="{TemplateBinding Content}" TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Tobi.TextSubtle}"/>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="Content" Value="{x:Null}">
+                                                <Setter TargetName="WatermarkText" Property="Text" Value="Select a date"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ContentControl.Template>
+                            </ContentControl>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- calendar glyph drawn as vectors: crisp at every DPI and follows the theme -->
+        <Style x:Key="Tobi.DatePickerCalendarButton" TargetType="Button">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="MinWidth" Value="40"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="AutomationProperties.Name" Value="Show calendar"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="0,7,7,0">
+                            <Canvas Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Rectangle Canvas.Left="1" Canvas.Top="3" Width="16" Height="14" RadiusX="2" RadiusY="2"
+                                           Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" Fill="Transparent"/>
+                                <Rectangle Canvas.Left="1" Canvas.Top="3" Width="16" Height="4.5" RadiusX="2" RadiusY="2"
+                                           Fill="{TemplateBinding Foreground}"/>
+                                <Line X1="5.5" Y1="0.5" X2="5.5" Y2="5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                <Line X1="12.5" Y1="0.5" X2="12.5" Y2="5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                <Rectangle Canvas.Left="4" Canvas.Top="9.5" Width="3" Height="3" RadiusX="0.8" RadiusY="0.8" Fill="{TemplateBinding Foreground}"/>
+                                <Rectangle Canvas.Left="8" Canvas.Top="9.5" Width="3" Height="3" RadiusX="0.8" RadiusY="0.8" Fill="{TemplateBinding Foreground}"/>
+                                <Rectangle Canvas.Left="12" Canvas.Top="9.5" Width="3" Height="3" RadiusX="0.8" RadiusY="0.8" Fill="{TemplateBinding Foreground}"/>
+                                <Rectangle Canvas.Left="4" Canvas.Top="13.5" Width="3" Height="2.5" RadiusX="0.8" RadiusY="0.8" Fill="{TemplateBinding Foreground}"/>
+                                <Rectangle Canvas.Left="8" Canvas.Top="13.5" Width="3" Height="2.5" RadiusX="0.8" RadiusY="0.8" Fill="{TemplateBinding Foreground}"/>
+                            </Canvas>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Tobi.SurfaceAlt}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Tobi.PrimarySoft}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Tobi.DatePicker" TargetType="DatePicker">
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="MinWidth" Value="210"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="2,0"/>
+            <Setter Property="Margin" Value="4,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="SelectedDateFormat" Value="Short"/>
+            <Setter Property="IsTodayHighlighted" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Tobi.FocusVisual}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DatePicker">
+                        <Border x:Name="Border" CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <Grid x:Name="PART_Root">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- the date text fills the field: one line, centred vertically -->
+                                <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0"
+                                                   Style="{StaticResource Tobi.DatePickerTextBox}"
+                                                   VerticalContentAlignment="Center"
+                                                   Foreground="{TemplateBinding Foreground}" Background="Transparent"
+                                                   AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <!-- the calendar button fills the field height, so it is always centred -->
+                                <Button x:Name="PART_Button" Grid.Column="1" Style="{StaticResource Tobi.DatePickerCalendarButton}"/>
+                                <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom"
+                                       PlacementTarget="{Binding ElementName=PART_TextBox}" StaysOpen="False"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource Tobi.Primary}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Border" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource Tobi.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Border" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Every date picker in the app uses the Tobi style. -->
+        <Style TargetType="DatePicker" BasedOn="{StaticResource Tobi.DatePicker}"/>
+        <Style TargetType="DatePickerTextBox" BasedOn="{StaticResource Tobi.DatePickerTextBox}"/>
+
+        <!-- the calendar popup: large, single-line cells -->
+        <Style TargetType="Calendar">
+            <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
+            <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style TargetType="CalendarDayButton">
+            <Setter Property="MinWidth" Value="36"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Margin" Value="1"/>
+        </Style>
+        <Style TargetType="CalendarButton">
+            <Setter Property="MinWidth" Value="36"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Margin" Value="1"/>
+        </Style>
+
         <!-- =========== text -->
         <Style TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
@@ -243,7 +419,7 @@
 
         <!-- =========== lists -->
         <Style TargetType="ListBox">
-            <Setter Property="FontSize" Value="{StaticResource Tobi.BaseFontSize}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Tobi.BaseFontSize}"/>
             <Setter Property="Background" Value="{DynamicResource Tobi.Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Tobi.Border}"/>
             <Setter Property="Foreground" Value="{DynamicResource Tobi.Text}"/>
