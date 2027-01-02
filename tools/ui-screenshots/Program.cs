@@ -544,6 +544,8 @@ internal static class Program
         Check("manual browsing shows the chosen page (page 1)", reader.OriginalViewPage == 0, $"viewed page {reader.OriginalViewPage + 1}");
         Check("manual browsing detaches the view from the reading position", reader.OriginalViewIsDetached && reader.ReadingPage == 1,
             $"detached {reader.OriginalViewIsDetached}, reading page {reader.ReadingPage + 1}");
+        Check("the page indicator is never truncated (detached state, seven controls in the bar)",
+            pageLabel.ActualWidth + 0.5 >= pageLabel.DesiredSize.Width, $"shown {pageLabel.ActualWidth:0.#} px of {pageLabel.DesiredSize.Width:0.#} px: “{pageLabel.Text}”");
         Check("detached view says which page is viewed and which is read",
             pageLabel.Text?.ToLowerInvariant().Contains("viewing page 1 of 2") == true && pageLabel.Text.ToLowerInvariant().Contains("reading is on page 2"), pageLabel.Text ?? "");
         Check("“Return to reading page” appears only when detached", ((Button)reader.FindName("ReturnToReadingPage")).Shown(), "visible");

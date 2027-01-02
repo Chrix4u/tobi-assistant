@@ -312,7 +312,17 @@
                                 </ContentControl.Template>
                             </ContentControl>
                         </Grid>
-                    </ControlTemplate>
+                    <ControlTemplate.Triggers>
+                        <!-- The placeholder is shown whenever the field is empty. The WatermarkStates
+                             visual states above are kept for the transitions, but WPF raises them when
+                             the DatePicker is templated — before this text box has its own template —
+                             so on a freshly shown panel the placeholder could stay invisible until
+                             the first text change (seen in the 960 × 600 render of the first view). -->
+                        <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="">
+                            <Setter TargetName="PART_Watermark" Property="Opacity" Value="1"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>

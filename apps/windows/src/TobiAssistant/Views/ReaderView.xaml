@@ -93,38 +93,44 @@
                           VerticalScrollBarVisibility="Auto"
                           PreviewMouseWheel="OriginalScroll_PreviewMouseWheel"
                           AutomationProperties.Name="Original page view">
-                <Grid x:Name="OriginalCanvasHost" Width="620" Height="840">
+                <Grid x:Name="OriginalCanvasHost" Width="620" Height="840"
+                      Background="White" SnapsToDevicePixels="True">
                     <Image x:Name="OriginalImage" Stretch="None"
                            AutomationProperties.Name="Original page image"/>
                     <Canvas x:Name="HighlightCanvas" IsHitTestVisible="False"/>
+                    <!-- the page's own edges stay visible against the viewer background -->
+                    <Border BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="1" IsHitTestVisible="False"/>
                 </Grid>
             </ScrollViewer>
             <!-- Original-view page bar (UI correction 3): the page indicator and the
-                 toggle are always visible; the page / zoom buttons collapse as one group. -->
+                 toggle are always visible; the page / zoom buttons collapse as one group.
+                 The bar is a wrapping panel with the indicator FIRST: the indicator is the
+                 information (it used to be cut to "Viewing pag…" when the detached state
+                 added a seventh button), and the buttons move to a second line as whole
+                 groups when the window is narrow. -->
             <Border Grid.Row="1" Background="{DynamicResource Tobi.Surface}"
                     BorderBrush="{DynamicResource Tobi.Border}" BorderThickness="0,1,0,0"
                     Padding="10,6">
-                <DockPanel>
-                    <Button x:Name="OriginalControlsToggle" DockPanel.Dock="Right" Style="{StaticResource Tobi.ToolButton}"
-                            Click="OriginalControlsToggle_Click" MinHeight="40"
-                            AutomationProperties.Name="Original page controls"
-                            AutomationProperties.HelpText="Show or hide the previous page, next page and zoom buttons"/>
-                    <StackPanel DockPanel.Dock="Right" x:Name="OriginalControlsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel>
+                    <!-- Page 2 of 5, or: Viewing page 1 of 5, reading is on page 2 (after manual browsing) -->
+                    <TextBlock x:Name="OriginalPageLabel" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="NoWrap"
+                               AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Original page shown"/>
+                    <Button x:Name="ReturnToReadingPage" Style="{StaticResource Tobi.ToolButton}"
+                            Click="ReturnToPosition_Click" MinHeight="40" Margin="0,0,8,0" Visibility="Collapsed"
+                            Content="_Return to reading page"
+                            AutomationProperties.HelpText="Show the page that is being read and follow the reading again"/>
+                    <StackPanel x:Name="OriginalControlsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                         <Button x:Name="OriginalPrevPage" Content="_Previous page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalPrevPage_Click" MinHeight="40" AutomationProperties.Name="Previous original page"/>
                         <Button x:Name="OriginalNextPage" Content="_Next page" Style="{StaticResource Tobi.ToolButton}" Click="OriginalNextPage_Click" MinHeight="40" AutomationProperties.Name="Next original page"/>
                         <Button Content="Zoom _out" Style="{StaticResource Tobi.ToolButton}" Click="ZoomOut_Click" MinHeight="40"/>
                         <Button Content="Zoom _in" Style="{StaticResource Tobi.ToolButton}" Click="ZoomIn_Click" MinHeight="40"/>
                         <Button Content="_Fit page" Style="{StaticResource Tobi.ToolButton}" Click="ZoomFit_Click" MinHeight="40"/>
                     </StackPanel>
-                    <Button x:Name="ReturnToReadingPage" DockPanel.Dock="Right" Style="{StaticResource Tobi.ToolButton}"
-                            Click="ReturnToPosition_Click" MinHeight="40" Margin="12,0,0,0" Visibility="Collapsed"
-                            Content="_Return to reading page"
-                            AutomationProperties.HelpText="Show the page that is being read and follow the reading again"/>
-                    <!-- Page 2 of 5, or: Viewing page 1 of 5, reading is on page 2 (after manual browsing) -->
-                    <TextBlock x:Name="OriginalPageLabel" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                               AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Original page shown"/>
-                    <Border/>
-                </DockPanel>
+                    <Button x:Name="OriginalControlsToggle" Style="{StaticResource Tobi.ToolButton}"
+                            Click="OriginalControlsToggle_Click" MinHeight="40"
+                            AutomationProperties.Name="Original page controls"
+                            AutomationProperties.HelpText="Show or hide the previous page, next page and zoom buttons"/>
+                </WrapPanel>
             </Border>
         </Grid>
 
