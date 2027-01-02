@@ -135,7 +135,7 @@ jobs:
       - name: Attach signed APK to the GitHub release
         # Only an APK signed with the official keystore is release-worthy.
         if: startsWith(github.ref, 'refs/tags/v') && steps.keystore.outputs.signed == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           prerelease: true
           files: |
