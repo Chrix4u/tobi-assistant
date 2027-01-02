@@ -61,6 +61,7 @@ fun HomeScreen(
     onMyDocuments: () -> Unit,
     onSettings: () -> Unit,
     onHelp: () -> Unit,
+    onBraille: () -> Unit = {},
     shareIntakeState: com.lightworldtech.tobiassistant.ShareIntake.State =
         com.lightworldtech.tobiassistant.ShareIntake.State.Idle,
     onShareIntakeConsumed: () -> Unit = {}
@@ -256,6 +257,13 @@ fun HomeScreen(
                     onClick = onHelp
                 )
             }
+            // TA-004: Braille editor and learning module
+            ActionCard(
+                title = stringResource(R.string.home_braille),
+                body = stringResource(R.string.home_braille_hint),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onBraille
+            )
 
             if (statusText.isNotEmpty()) {
                 StatusAnnouncer(message = statusText, settings = settings, speaker = app.speaker)

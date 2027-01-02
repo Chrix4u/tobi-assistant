@@ -49,6 +49,9 @@
                     <Button x:Name="NavHelp" Style="{StaticResource Tobi.NavButton}"
                             Content="_Help" Click="NavHelp_Click"
                             AutomationProperties.HelpText="Quick start guide and troubleshooting"/>
+                    <Button x:Name="NavBraille" Style="{StaticResource Tobi.NavButton}"
+                            Content="_Braille" Click="NavBraille_Click"
+                            AutomationProperties.HelpText="Write and learn Braille, export Braille files"/>
                     <Button x:Name="NavSettings" Style="{StaticResource Tobi.NavButton}"
                             Content="_Settings" Click="NavSettings_Click"
                             AutomationProperties.HelpText="Speech, appearance, privacy"/>

@@ -24,6 +24,20 @@ All commands were executed in the release build environment on 2 January
 the actual runs; nothing is simulated. Device-only acceptance rows are in
 `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C and are NOT claimed here.
 
+## Milestone B — Braille (TA-004 / TA-005), 2 January 2027 (post-v0.1.3, unreleased)
+
+| Check | Result |
+| --- | --- |
+| .NET Core unit tests | **146 PASSED, 1 SKIPPED** (17 new Braille cases: 107-string liblouis reference corpus matched cell-for-cell, UEB mechanics, back-translation, computer Braille, BRF/PEF, six-key editor, tutor, simulated display and router) |
+| `LiblouisAdapterTests` | Run **for real** in the build environment with `TOBI_LIBLOUIS` pointing at a locally built liblouis (`f1aacd8`, LGPL-2.1+): Grade 2 translation shorter than Grade 1 and round-trips; Grade 1 output identical to the built-in translator. On machines without liblouis the test reports itself as **skipped** (143 passed / 1 skipped) — it is never counted as passed. |
+| Android JVM unit tests | **107/107 PASSED** across 16 classes (16 new Braille cases: the Kotlin twin of the corpus parity and all behaviour tests) |
+| Android lint | **PASSED, 0 errors** (65 warnings, 5 information — identical to the 0.1.3 baseline) |
+| Android release build | **PASSED** — APK 58 677 743 B, SHA-256 `07ccc8365dde8e63bd7a8c5f57210e28f682bc089aa36c98a1891891082dcad8`, signer cert `d829c849…bac4` (official key) |
+| Windows build | **PASSED, 0 warnings, 0 errors** (new Braille view with six-key Perkins input, BRF/PEF export, batch conversion, learning tab, simulated 20-cell display) |
+
+**Not performed:** use with a physical refreshable Braille display, a Braille
+reader's trial, embosser output verification. See `docs/BRAILLE-EVALUATION.md`.
+
 ## 1. .NET Core unit tests — 106/106 PASSED
 
 ```

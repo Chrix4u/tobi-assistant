@@ -63,6 +63,18 @@ The searchable-PDF *writer* is developed in-house
 | Inno Setup 6 (CI) | Inno Setup Licence (free use) |
 | WiX (optional MSI definition) | MS-PL |
 
+## Optional native component (not bundled)
+
+| Component | Licence | Status |
+| --- | --- | --- |
+| liblouis (Braille translator, loaded at run time by `core/dotnet/.../LiblouisTranslator.cs`) | LGPL-2.1-or-later | **Not distributed with Tobi.** The owner may place a liblouis build and its tables in the app's `liblouis` folder; doing so requires shipping liblouis's licence text and source offer. See `docs/BRAILLE-EVALUATION.md`. |
+
+The Braille dot-pattern tables compiled into the core (`BrailleTables.cs` /
+`BrailleTables.kt`) contain only the numeric dot assignments of the Unified
+English Braille standard and the North American Braille Computer Code; they
+were extracted by `tools/gen-braille-tables.py` from the liblouis reference
+tables and contain no table text.
+
 ## Distribution notes
 
 - The Windows build is **self-contained**: .NET 8 runtime files (MIT) are

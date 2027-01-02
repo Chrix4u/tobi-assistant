@@ -26,8 +26,8 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | Reader | PDF/image import, OCR, native + OCR hybrid reading, search, bookmarks, TTS with watchdog, export | ✅ tested | ✅ tested | unit + fixture tests; perf harness in CI | On-device OCR acceptance rows still open (§1C of testing report) |
 | Screen — Windows (TA-002) | System-wide UIA screen reader: focus reading, window announcements, virtual navigation, Say-All, hotkeys, punctuation/verbosity, optional echo, mute/exit | **Test candidate** | n/a | 22 core tests; adapter compiles, 0 warnings | No physical-device pass yet (§1D rows W1–W11). No UIAccess, no secure desktop, unsigned build |
 | Screen — Android (TA-003) | AccessibilityService: focus/hover reading, window + notification announcements, gestures, Say-All, optional echo, mute/stop gestures | n/a | **Test candidate** | 22 core tests + 4 service-detection tests | On/off only in Android settings; TalkBack never disabled. Device rows A1–A11 open |
-| Braille (TA-004) | Translation, editor, BRF/PEF export, learning | Not implemented | Not implemented | — | next milestone |
-| Braille hardware (TA-005) | `IBrailleDisplay` + simulated device | Not implemented | Not implemented | — | no physical compatibility will be claimed |
+| Braille (TA-004) | UEB Grade 1 + 8-dot computer Braille translator (forward/back), Unicode Braille I/O, BRF/PEF export, batch conversion, six-key editor, learning module; optional liblouis adapter (Grade 2, math) | **Test candidate** | **Test candidate** | 17 .NET + 16 Kotlin tests incl. cell-for-cell parity with a 107-string liblouis corpus | No physical display, no Braille-reader trial; contracted Braille and ɛ/ɔ need liblouis / a Ghanaian table (`docs/BRAILLE-EVALUATION.md`) |
+| Braille hardware (TA-005) | `IBrailleDisplay`, `SimulatedBrailleDisplay`, display router (window, cursor, routing/dot keys) | Implemented (simulated) | Implemented (core) | 3 + 3 router tests | No physical adapter yet — no compatibility claimed |
 | Voice (TA-006) | Offline command registry, push-to-talk, confirmation | Not implemented | Not implemented | — | |
 | Vision (TA-007) | User-initiated local image description | Not implemented | Not implemented | — | |
 | Learn (TA-008) | Library, STEM, additional formats | Not implemented | Not implemented | — | PDF/TXT today via Reader |
@@ -58,4 +58,5 @@ Platforms: **W** = Windows (WPF/.NET 8), **A** = Android (Kotlin/Compose),
 | 2027-01-01 | TA-001A review round | `f062490` | — | v0.1.1 |
 | 2027-01-02 | TA-001A second round | `76c1ac6` | 68 .NET / 48 JVM | v0.1.2 |
 | 2027-01-02 | TA-001B pilot-defect corrections | `219c318` | 107 .NET / 65 JVM | v0.1.3 (test candidate) |
-| 2027-01-02 | TA-002/TA-003 Tobi Screen (Milestone A) | see git log | 129 .NET / Android JVM suite | test candidate in next pre-release |
+| 2027-01-02 | TA-002/TA-003 Tobi Screen (Milestone A) | `8d1f4bc` | 129 .NET / 91 JVM | test candidate in next pre-release |
+| 2027-01-02 | TA-004/TA-005 Braille (Milestone B) | see git log | 146+ .NET / Android JVM suite | test candidate in next pre-release |

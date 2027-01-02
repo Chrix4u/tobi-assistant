@@ -67,6 +67,7 @@ public partial class MainWindow : Window
     public void ShowDocuments() => Navigate(new DocumentsView(this, _services), NavDocuments);
     public void ShowSettings() => Navigate(new SettingsView(this, _services), NavSettings);
     public void ShowHelp() => Navigate(new Views.HelpView(this, _services), NavHelp);
+    public void ShowBraille() => Navigate(new Views.BrailleView(this, _services), NavBraille);
 
     public void ShowReader(long documentId)
     {
@@ -91,7 +92,7 @@ public partial class MainWindow : Window
     private void Navigate(System.Windows.Controls.Control view, System.Windows.Controls.Button navButton)
     {
         NavReader.IsEnabled = _openDocumentId > 0;
-        foreach (var button in new[] { NavHome, NavDocuments, NavReader, NavHelp, NavSettings })
+        foreach (var button in new[] { NavHome, NavDocuments, NavReader, NavHelp, NavBraille, NavSettings })
             button.FontWeight = ReferenceEquals(button, navButton) ? FontWeights.Bold : FontWeights.Normal;
         NavHost.Content = view;
         // Move keyboard focus into the view for screen-reader users WITHOUT
@@ -102,6 +103,7 @@ public partial class MainWindow : Window
     private void NavHome_Click(object sender, RoutedEventArgs e) => ShowHome();
     private void NavDocuments_Click(object sender, RoutedEventArgs e) => ShowDocuments();
     private void NavHelp_Click(object sender, RoutedEventArgs e) => ShowHelp();
+    private void NavBraille_Click(object sender, RoutedEventArgs e) => ShowBraille();
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
     /// <summary>Applies the design-system palette for the chosen theme and

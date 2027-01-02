@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
             "Settings" -> Screen.Settings
             "Camera" -> Screen.Camera
             "Help" -> Screen.Help
+            "Braille" -> Screen.Braille
             "Reader" -> Screen.Reader(screenDocId)
             else -> Screen.Home
         }
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
                 is Screen.Settings -> { screenTag = "Settings"; screenDocId = 0 }
                 is Screen.Camera -> { screenTag = "Camera"; screenDocId = 0 }
                 is Screen.Help -> { screenTag = "Help"; screenDocId = 0 }
+                is Screen.Braille -> { screenTag = "Braille"; screenDocId = 0 }
                 is Screen.Reader -> { screenTag = "Reader"; screenDocId = next.documentId }
             }
         }
@@ -140,6 +142,7 @@ class MainActivity : ComponentActivity() {
                 onMyDocuments = { navigate(Screen.Documents) },
                 onSettings = { navigate(Screen.Settings) },
                 onHelp = { navigate(Screen.Help) },
+                onBraille = { navigate(Screen.Braille) },
                 shareIntakeState = app.shareIntake.state.collectAsState().value,
                 onShareIntakeConsumed = { app.shareIntake.consume() })
             is Screen.Documents -> DocumentsScreen(app = app, onOpen = { navigate(Screen.Reader(it)) },
@@ -148,6 +151,7 @@ class MainActivity : ComponentActivity() {
             is Screen.Camera -> CameraScreen(app = app, onDone = { navigate(Screen.Reader(it)) },
                 onCancelled = { navigate(Screen.Home) })
             is Screen.Help -> HelpScreen(app = app, onBack = { navigate(Screen.Home) })
+            is Screen.Braille -> com.lightworldtech.tobiassistant.ui.braille.BrailleScreen(app = app, onBack = { navigate(Screen.Home) })
             is Screen.Reader -> ReaderScreen(app = app, documentId = s.documentId, onBack = { navigate(Screen.Documents) })
         }
 
@@ -165,5 +169,6 @@ sealed class Screen {
     data object Settings : Screen()
     data object Camera : Screen()
     data object Help : Screen()
+    data object Braille : Screen()
     data class Reader(val documentId: Long) : Screen()
 }

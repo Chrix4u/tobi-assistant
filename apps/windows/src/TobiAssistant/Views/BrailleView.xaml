@@ -1,0 +1,112 @@
+<UserControl x:Class="TobiAssistant.Windows.Views.BrailleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True">
+    <UserControl.Resources>
+        <Style x:Key="Braille.Cell" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="48"/>
+            <Setter Property="FontFamily" Value="Segoe UI Symbol"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Braille.Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,14,0,4"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Braille" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,12"
+                   AutomationProperties.HeadingLevel="Level1"/>
+
+        <TabControl Grid.Row="1" x:Name="Tabs" AutomationProperties.Name="Braille sections">
+            <!-- Write tab -->
+            <TabItem Header="_Write" AutomationProperties.Name="Write Braille">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                    <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+                        <TextBlock TextWrapping="Wrap" FontSize="18"
+                                   Text="Type with the Perkins layout: F D S are dots 1 2 3 (left hand), J K L are dots 4 5 6 (right hand), A is dot 7 and ; is dot 8. Hold the dot keys together and release them to finish a cell. Space writes a blank cell, Backspace deletes the last cell. Or click the dot buttons."/>
+
+                        <TextBlock Text="Braille code" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <ComboBox x:Name="ModeBox" MinHeight="44" HorizontalAlignment="Left" MinWidth="320"
+                                  AutomationProperties.Name="Braille code" SelectionChanged="ModeBox_OnSelectionChanged">
+                            <ComboBoxItem Content="English Grade 1 (uncontracted)"/>
+                            <ComboBoxItem Content="Computer Braille (8-dot)"/>
+                        </ComboBox>
+
+                        <TextBlock Text="Dot buttons" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <UniformGrid x:Name="DotButtons" Columns="8" Rows="1" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="CommitButton" Content="_Finish cell (Space)" MinHeight="44" Padding="16,6" Margin="0,0,8,0" Click="Commit_Click"
+                                    AutomationProperties.HelpText="Writes the dotted cell"/>
+                            <Button x:Name="BackspaceButton" Content="_Delete last cell" MinHeight="44" Padding="16,6" Click="Backspace_Click"/>
+                        </StackPanel>
+
+                        <TextBlock Text="What you typed" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <Border BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Padding="12" MinHeight="90">
+                            <TextBlock x:Name="TypedBraille" Style="{StaticResource Braille.Cell}" FontSize="56" Text=""
+                                       AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Braille cells typed"/>
+                        </Border>
+                        <TextBlock x:Name="PrintText" TextWrapping="Wrap" FontSize="20" Margin="0,8,0,0"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Print reading of what you typed"/>
+                        <TextBlock x:Name="UnmappedText" TextWrapping="Wrap" FontSize="16" Foreground="DarkRed" Margin="0,6,0,0"/>
+
+                        <TextBlock Text="Practice display (20 cells)" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="16" Opacity="0.8"
+                                   Text="Shows what a refreshable Braille display would show. No physical display is supported yet; this is the simulated device every adapter is tested against."/>
+                        <Border BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Padding="12" MinHeight="80">
+                            <TextBlock x:Name="DisplayCells" Style="{StaticResource Braille.Cell}" AutomationProperties.Name="Simulated Braille display"/>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button x:Name="DisplayBack" Content="Display _‹ line" MinHeight="44" Padding="16,6" Margin="0,0,8,0" Click="DisplayBack_Click"/>
+                            <Button x:Name="DisplayForward" Content="Display line _›" MinHeight="44" Padding="16,6" Click="DisplayForward_Click"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Actions" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <WrapPanel>
+                            <Button x:Name="SpeakButton" Content="_Speak text" MinHeight="44" Padding="16,6" Margin="0,0,8,8" Click="Speak_Click"/>
+                            <Button x:Name="ClearButton" Content="_Clear" MinHeight="44" Padding="16,6" Margin="0,0,8,8" Click="Clear_Click"/>
+                            <Button x:Name="ExportBrfButton" Content="Export as _BRF…" MinHeight="44" Padding="16,6" Margin="0,0,8,8" Click="ExportBrf_Click"
+                                    AutomationProperties.HelpText="Braille Ready Format, for embossers and Braille note-takers"/>
+                            <Button x:Name="ExportPefButton" Content="Export as _PEF…" MinHeight="44" Padding="16,6" Margin="0,0,8,8" Click="ExportPef_Click"
+                                    AutomationProperties.HelpText="Portable Embosser Format"/>
+                            <Button x:Name="ExportAllButton" Content="_Convert all my documents to Braille…" MinHeight="44" Padding="16,6" Margin="0,0,8,8" Click="ExportAll_Click"
+                                    AutomationProperties.HelpText="Writes one BRF and one PEF file per document into a folder you choose"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="EngineNote" TextWrapping="Wrap" FontSize="16" Opacity="0.8" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Learn tab -->
+            <TabItem Header="_Learn" AutomationProperties.Name="Learn Braille">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                    <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+                        <TextBlock TextWrapping="Wrap" FontSize="18"
+                                   Text="Tobi asks for a letter, a number, a sign or a word. Dot it and finish the cell. A wrong chord repeats the exercise with its hint; a correct one moves on."/>
+                        <TextBlock Text="Lesson" Style="{StaticResource Braille.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+                        <ComboBox x:Name="LessonBox" MinHeight="44" HorizontalAlignment="Left" MinWidth="320" AutomationProperties.Name="Lesson" SelectionChanged="LessonBox_OnSelectionChanged"/>
+                        <TextBlock x:Name="LessonIntro" TextWrapping="Wrap" FontSize="17" Margin="0,6,0,0"/>
+                        <Button x:Name="BeginButton" Content="_Begin lesson" MinHeight="44" Padding="16,6" HorizontalAlignment="Left" Margin="0,8,0,0" Click="Begin_Click"/>
+                        <TextBlock x:Name="Prompt" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold" Margin="0,14,0,4"
+                                   AutomationProperties.LiveSetting="Assertive" AutomationProperties.Name="Exercise"/>
+                        <TextBlock x:Name="Feedback" TextWrapping="Wrap" FontSize="18" AutomationProperties.LiveSetting="Assertive"/>
+                        <TextBlock x:Name="Score" TextWrapping="Wrap" FontSize="16" Margin="0,6,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button x:Name="AnswerButton" Content="_Answer (finish cell)" MinHeight="44" Padding="16,6" Margin="0,0,8,0" Click="Answer_Click"/>
+                            <Button x:Name="SkipButton" Content="Sk_ip" MinHeight="44" Padding="16,6" Click="Skip_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="LearnBraille" Style="{StaticResource Braille.Cell}" Text="" Margin="0,10,0,0" AutomationProperties.Name="Your answer"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <Button Grid.Row="2" Content="_Back to Home" Click="Back_Click" Margin="0,16,0,0"/>
+    </Grid>
+</UserControl>

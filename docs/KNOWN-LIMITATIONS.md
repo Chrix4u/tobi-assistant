@@ -149,3 +149,21 @@ are marked accordingly.
     is always possible in Android settings.
 28. **Windows notification reading and a Windows review cursor with
     character/word navigation are not implemented yet.**
+
+## Braille notes (TA-004 / TA-005)
+
+29. **Contracted (Grade 2) Braille is not built in.** Tobi's translator writes
+    uncontracted English Grade 1 and 8-dot computer Braille. Grade 2, math
+    (Nemeth/UEB math) and other languages come from liblouis, which is **not
+    bundled** (LGPL-2.1+ — a licence decision for Lightworld; see
+    `BRAILLE-EVALUATION.md`). When liblouis is present the Windows Braille view
+    reports the tables it found.
+30. **Ghanaian letters ɛ, ɔ, Ɛ, Ɔ and ₵ have no verified Braille cell.** They are
+    reported as unmapped and left out — never given an invented pattern. A
+    Ghanaian Braille authority table is needed (TA-011).
+31. **No physical refreshable Braille display is supported yet.** The display
+    contract, a simulated 20-cell display and the router are tested; a hardware
+    adapter and device testing are pending. No compatibility with any product
+    is claimed.
+32. **Back-translation is Grade 1 only** and BRF/PEF pages are fixed at 40
+    cells × 25 lines.

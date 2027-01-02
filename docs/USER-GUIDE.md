@@ -81,6 +81,32 @@ no .NET installation needed).
 - Status messages are announced by your screen reader automatically (the
   status bar is a UIA live region), and optionally by Tobi's own voice.
 
+## Braille — write, translate and learn (test candidate, after 0.1.3)
+
+Tobi now writes Braille. It is a **test candidate**: the translation is checked
+against the reference Braille translator, but no Braille reader has used it yet
+and no physical Braille display is supported.
+
+**What Tobi writes:** uncontracted English Braille (UEB Grade 1) and 8-dot
+computer Braille. Contracted Grade 2 is not built in. Characters with no Braille
+cell (for example ɛ and ɔ) are left out and listed on screen — never invented.
+
+**Windows.** Braille → Write. Hold the dot keys together and release to finish
+a cell: **F D S** are dots 1 2 3, **J K L** are dots 4 5 6, **A** is dot 7,
+**;** is dot 8. Space writes a blank cell; Backspace deletes the last cell. The
+big Braille line shows what you typed; below it is the print reading, which is
+also spoken. Export as BRF (for embossers and Braille note-takers) or PEF.
+"Convert all my documents" writes one BRF and one PEF file per document into a
+folder you choose. The practice display shows what a 20-cell refreshable
+display would show.
+
+**Android.** Braille → Write. Tap the dots (one or several fingers), then
+"Finish cell". Share as BRF or PEF from the buttons below.
+
+**Learn Braille** (both platforms): five lessons — the alphabet, numbers,
+punctuation, the three signs (capital, number, letter) and words. Tobi asks for
+a letter or sign; you dot it. A wrong chord repeats the hint.
+
 ## Tobi Screen — the screen reader (test candidate, after 0.1.3)
 
 Tobi Screen reads other applications aloud, not just Tobi's own documents.

@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Tobi Assistant</string>
 
     <!-- Home screen -->
@@ -257,6 +257,37 @@
     <string name="onboarding_screen_body">Tobi can also read other applications aloud as a screen reader. It is off by default. If you want it, turn on “Tobi Screen” in Android accessibility settings — you can turn it off there at any time, and TalkBack is never disabled.</string>
     <string name="onboarding_screen_action">Open accessibility settings (optional)</string>
     <string name="onboarding_start">Get started</string>
+    <!-- TA-004 Braille -->
+    <string name="home_braille">Braille</string>
+    <string name="home_braille_hint">Write with the six-dot keyboard and learn Braille, lesson by lesson</string>
+    <string name="braille_title">Braille</string>
+    <string name="braille_tab_write">Write</string>
+    <string name="braille_tab_learn">Learn</string>
+    <string name="braille_dot_n">Braille dot %1$d</string>
+    <string name="braille_mode">Braille code</string>
+    <string name="braille_mode_ueb">English Grade 1</string>
+    <string name="braille_mode_computer">Computer Braille (8-dot)</string>
+    <string name="braille_nothing_typed">Nothing typed yet</string>
+    <string name="braille_print_reading">Print text:</string>
+    <string name="braille_unmapped">These characters have no Braille cell yet and were left out: %1$s</string>
+    <string name="braille_commit">Space — finish the cell</string>
+    <string name="braille_backspace">Delete</string>
+    <string name="braille_deleted">Deleted</string>
+    <string name="braille_clear">Clear</string>
+    <string name="braille_cleared">Cleared</string>
+    <string name="braille_speak">Speak text</string>
+    <string name="braille_spoke">%1$s</string>
+    <string name="braille_export_brf">Share as BRF</string>
+    <string name="braille_export_pef">Share as PEF</string>
+    <string name="braille_export_done">Braille file ready to share</string>
+    <string name="braille_export_failed">The Braille file could not be created</string>
+    <string name="braille_lesson">Lesson</string>
+    <string name="braille_lesson_start">Choose a lesson and press Begin. Tobi asks for a letter or sign; dot it with the six buttons, then press Answer.</string>
+    <string name="braille_lesson_done" tools:ignore="PluralsCandidate">Lesson complete: %1$d correct out of %2$d attempts</string>
+    <string name="braille_lesson_begin">Begin lesson</string>
+    <string name="braille_submit">Answer</string>
+    <string name="braille_skip">Skip</string>
+    <string name="braille_score" tools:ignore="PluralsCandidate">%1$d correct of %2$d tried</string>
     <string name="onboarding_next">Next</string>
     <string name="camera_take_photo_desc">Take a photo of the document page</string>
     <string name="camera_read_pages">Read pages</string>
