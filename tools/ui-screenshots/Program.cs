@@ -365,6 +365,7 @@ internal static class Program
         foreach (var (scale, w, h) in new[] { (1.5, 1280, 860), (2.0, 1920, 1080) })
         {
             UiScale.Apply(scale);
+            window.ApplySidebar(SidebarState.Expanded, announce: false);      // as the Settings slider does (MainWindow.ApplyFontScale)
             window.ShowDocuments();
             var view = (DocumentsView)window.CurrentView;
             ShowDateFilters(view);

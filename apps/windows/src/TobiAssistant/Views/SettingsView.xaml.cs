@@ -98,7 +98,7 @@ public partial class SettingsView : UserControl
         if (_loading) return;
         FontScaleLabel.Text = $"{FontScaleSlider.Value * 100:0}%";
         _services.Settings.Save(s => s.FontScale = FontScaleSlider.Value);
-        UiScale.Apply(FontScaleSlider.Value);   // applied at once to every control (UI correction 5)
+        _window.ApplyFontScale();                // applied at once to every control, and to the navigation width
     }
 
     private void ReaderFontCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
