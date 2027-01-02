@@ -293,8 +293,12 @@ internal static class Program
         }
 
         // A chosen date must appear in the field, on one line (long date pattern = the longest form).
+        // The panel is laid out BEFORE the date is set — the user only ever types into a visible,
+        // laid-out field (a value set while the picker has never been laid out is not displayed; the
+        // app never sets date values programmatically, it only clears them).
         var typed = (DocumentsView)window.CurrentView;
         ShowDateFilters(typed);
+        ListHeightAt(shellContent, 940, 600, typed, output);
         foreach (var picker in Descendants<DatePicker>(typed))
         {
             picker.SelectedDateFormat = DatePickerFormat.Long;
