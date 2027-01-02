@@ -161,9 +161,10 @@ internal static class Program
             ShowDateFilters(view);
             Pump(800);
             var name = $"documents-dates-{w}x{h}-light";
-            var listHeight = Bounds(ListOf(view), view).Height;
+            // layout first: positions are only meaningful once the view's visual tree is built
             Render(shellContent, w, h, 1.0, output, name);
             Renders.Add($"{name}.png");
+            var listHeight = Bounds(ListOf(view), view).Height;
 
             var filterRow = (FrameworkElement)view.FindName("FilterRow");
             var dateFilters = (FrameworkElement)view.FindName("DateFilters");
@@ -492,8 +493,21 @@ internal static class Program
         return list;
     }
 
-    private static Rect Bounds(FrameworkElement element, Visual root) =>
-        element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    private static Rect Bounds(FrameworkElement element, Visual root)
+    {
+        // Walk up to the requested root ourselves: tolerant of template boundaries and of
+        // elements that are only logically parented (the view's named controls before the
+        // first layout pass).
+        var visual = element as Visual;
+        while (visual != null && visual != root && VisualTreeHelper.GetParent(visual) != null) visual = VisualTreeHelper.GetParent(visual) as Visual;
+        if (visual != root)
+        {
+            // fall back to the common shell root
+            var point = element.TranslatePoint(new Point(0, 0), (UIElement)root);
+            return new Rect(point, new Size(element.ActualWidth, element.ActualHeight));
+        }
+        return element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    }
 
     private static void Render(FrameworkElement element, int width, int height, double density, string output, string name)
     {
