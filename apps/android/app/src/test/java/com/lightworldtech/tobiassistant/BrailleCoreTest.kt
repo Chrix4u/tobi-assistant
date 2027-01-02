@@ -103,7 +103,7 @@ class BrailleCoreTest {
         val r = BrailleTranslator.translate("hello", BrailleMode.UEB_GRADE1)
         val brf = BrailleFileFormats.toBrf(r, cellsPerLine = 40, linesPerPage = 3)
         val lines = brf.split("\r\n")
-        assertEquals("hello", lines[0])
+        assertEquals("HELLO", lines[0])
         assertEquals("", lines[1])
         assertEquals("", lines[2])
         assertTrue(brf.endsWith("\u000C"))
@@ -151,6 +151,71 @@ class BrailleCoreTest {
         assertEquals("ab13 ", m.textValue)
         assertEquals(6, m.cellsValue.size)
         assertEquals("⠁⠃⠼⠁⠉⠀", m.brailleOfText().unicode)
+    }
+
+    @Test
+    fun released_perkins_keys_commit_the_entire_chord() {
+        val m = BrailleEditorModel()
+        m.pressDot(1); m.pressDot(4)
+        m.releaseDot(1); m.releaseDot(4)
+        assertEquals("c", m.commit())
+        assertEquals(listOf(9), m.cellsValue)
+        assertEquals(" ", m.commit())
+    }
+
+    @Test
+    fun brf_rejects_eight_dot_cells_instead_of_corrupting_them() {
+        val r = BrailleTranslator.translate("A", BrailleMode.COMPUTER_8_DOT)
+        try {
+            BrailleFileFormats.toBrf(r)
+            org.junit.Assert.fail("Eight-dot content must not be exported as BRF")
+        } catch (_: IllegalArgumentException) { }
+        assertTrue(BrailleFileFormats.toPef("Eight dots", r, "test").contains("⡁"))
+    }
+
+    @Test
+    fun brf_import_accepts_standard_uppercase_without_dot_seven() {
+        val r = BrailleFileFormats.fromBrf("HELLO")
+        assertEquals("hello", BrailleTranslator.backTranslate(r.unicode, BrailleMode.UEB_GRADE1))
+        assertTrue(r.cells.all { it in 0..63 })
+    }
+
+    @Test
+    fun computer_braille_backspace_preserves_eight_dot_capitals() {
+        val m = BrailleEditorModel(BrailleMode.COMPUTER_8_DOT)
+        m.pressDot(1); m.pressDot(7); m.commit()
+        m.pressDot(1); m.commit()
+        m.backspace()
+        assertEquals("A", m.textValue)
+        assertEquals(listOf(65), m.cellsValue)
+    }
+
+    @Test
+    fun literary_backspace_replays_blank_as_numeric_reset() {
+        val m = BrailleEditorModel()
+        for (dot in listOf(3,4,5,6)) m.pressDot(dot)
+        m.commit(); m.pressDot(1); m.commit(); m.commit()
+        m.pressDot(1); m.commit(); m.backspace()
+        m.pressDot(1); m.commit()
+        assertEquals("1 a", m.textValue)
+    }
+
+    @Test
+    fun typed_export_preserves_prefix_and_untranslated_cells() {
+        val m = BrailleEditorModel()
+        m.pressDot(6); m.commit()
+        assertEquals("⠠", m.typedTranslation().unicode)
+        assertEquals(",", BrailleFileFormats.toBrf(m.typedTranslation(), 8, 1).split("\r\n")[0])
+    }
+
+    @Test
+    fun all_sixty_four_brf_cells_roundtrip_and_invalid_page_sizes_fail() {
+        val ascii = (32..95).map { it.toChar() }.joinToString("")
+        val cells = BrailleFileFormats.fromBrf(ascii)
+        assertEquals(64, cells.cells.distinct().size)
+        assertEquals(ascii, BrailleFileFormats.toBrf(cells, 64, 1).split("\r\n")[0])
+        try { BrailleFileFormats.toBrf(cells, 40, 0); org.junit.Assert.fail("zero height") } catch (_: IllegalArgumentException) {}
+        try { BrailleFileFormats.toPef("test", cells, "test", 1, 1); org.junit.Assert.fail("invalid width") } catch (_: IllegalArgumentException) {}
     }
 
     @Test

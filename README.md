@@ -1,7 +1,7 @@
 # Tobi Assistant
 
 **Your Intelligent Accessibility Companion**
-Lightworld Technologies Limited · Pilot release **v0.1.2 (TA-001A second round)**
+Lightworld Technologies Limited · Latest published **v0.3.0 pre-release test candidate** (physical acceptance pending)
 
 Tobi Assistant enables blind and visually impaired people — lawyers, students,
 healthcare professionals and everyone else — to read printed and digital

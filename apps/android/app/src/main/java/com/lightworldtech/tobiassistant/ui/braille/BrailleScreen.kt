@@ -57,6 +57,7 @@ import com.lightworldtech.tobiassistant.domain.braille.BrailleCourse
 import com.lightworldtech.tobiassistant.domain.braille.BrailleEditorModel
 import com.lightworldtech.tobiassistant.domain.braille.BrailleFileFormats
 import com.lightworldtech.tobiassistant.domain.braille.BrailleMode
+import com.lightworldtech.tobiassistant.domain.braille.BrailleTranslation
 import com.lightworldtech.tobiassistant.domain.braille.BrailleTranslator
 import com.lightworldtech.tobiassistant.domain.braille.BrailleTutor
 import java.io.File
@@ -72,9 +73,9 @@ import java.io.File
 fun BrailleScreen(app: TobiApplication, onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val editor = remember { BrailleEditorModel() }
     var revision by remember { mutableIntStateOf(0) }
     var mode by remember { mutableStateOf(BrailleMode.UEB_GRADE1) }
+    val editor = remember(mode) { BrailleEditorModel(mode) }
     var status by remember { mutableStateOf("") }
 
     fun refresh() { revision++ }
@@ -101,7 +102,7 @@ fun BrailleScreen(app: TobiApplication, onBack: () -> Unit) {
                 FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(stringResource(R.string.braille_tab_write)) })
                 FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text(stringResource(R.string.braille_tab_learn)) })
             }
-            if (tab == 0) EditorTab(app, editor, mode, onMode = { mode = it; editor.clear(); refresh() }, revision, status) { status = it; refresh() }
+            if (tab == 0) EditorTab(app, editor, mode, onMode = { if (mode != it) { mode = it; refresh() } }, revision, status, onEdited = ::refresh) { status = it; refresh() }
             else LearnTab(app)
             if (status.isNotEmpty()) {
                 Text(
@@ -116,9 +117,9 @@ fun BrailleScreen(app: TobiApplication, onBack: () -> Unit) {
 
 /** Six large dot buttons (Perkins numbering: 1 2 3 on the left, 4 5 6 on the right). */
 @Composable
-private fun DotKeyboard(dotsDown: Set<Int>, onToggle: (Int) -> Unit, enabled: Boolean) {
+private fun DotKeyboard(dotsDown: Set<Int>, onToggle: (Int) -> Unit, enabled: Boolean, eightDot: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        for (side in listOf(listOf(1, 2, 3), listOf(4, 5, 6))) {
+        for (side in if (eightDot) listOf(listOf(1, 2, 3, 7), listOf(4, 5, 6, 8)) else listOf(listOf(1, 2, 3), listOf(4, 5, 6))) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 for (dot in side) {
                     val down = dot in dotsDown
@@ -133,7 +134,7 @@ private fun DotKeyboard(dotsDown: Set<Int>, onToggle: (Int) -> Unit, enabled: Bo
                             )
                             .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
                             .semantics { contentDescription = label; if (down) selected = true }
-                            .clickable(role = Role.Button) { onToggle(dot) },
+                            .clickable(enabled = enabled, role = Role.Button) { onToggle(dot) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -156,6 +157,7 @@ private fun EditorTab(
     onMode: (BrailleMode) -> Unit,
     revision: Int,
     status: String,
+    onEdited: () -> Unit,
     setStatus: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -192,18 +194,19 @@ private fun EditorTab(
 
     DotKeyboard(dotsDown = (1..8).filter { chord and (1 shl (it - 1)) != 0 }.toSet(), onToggle = { dot ->
         chord = chord xor (1 shl (dot - 1))
-    }, enabled = true)
+    }, enabled = true, eightDot = mode == BrailleMode.COMPUTER_8_DOT)
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = {
             for (d in 1..8) if (chord and (1 shl (d - 1)) != 0) editor.pressDot(d)
             val print = editor.commit()
             chord = 0
+            onEdited()
             if (print.isNotBlank()) app.speaker.speakAnnouncement(context.getString(R.string.braille_spoke, print), interrupt = true)
         }, modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.braille_commit), style = MaterialTheme.typography.titleMedium)
         }
-        OutlinedButton(onClick = { editor.backspace(); app.speaker.speakAnnouncement(context.getString(R.string.braille_deleted), interrupt = true) }, modifier = Modifier.weight(1f)) {
+        OutlinedButton(onClick = { editor.backspace(); onEdited(); app.speaker.speakAnnouncement(context.getString(R.string.braille_deleted), interrupt = true) }, modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.braille_backspace))
         }
     }
@@ -215,24 +218,21 @@ private fun EditorTab(
             app.speaker.speakAnnouncement(editor.textValue.ifEmpty { context.getString(R.string.braille_nothing_typed) }, interrupt = true)
         }) { Text(stringResource(R.string.braille_speak)) }
         TextButton(onClick = {
-            setStatus(exportBraille(app, editor.textValue, "brf", mode))
+            setStatus(exportBraille(app, editor.typedTranslation(), "brf"))
         }) { Text(stringResource(R.string.braille_export_brf)) }
         TextButton(onClick = {
-            setStatus(exportBraille(app, editor.textValue, "pef", mode))
+            setStatus(exportBraille(app, editor.typedTranslation(), "pef"))
         }) { Text(stringResource(R.string.braille_export_pef)) }
     }
 }
 
-private fun exportBraille(app: TobiApplication, text: String, format: String, mode: BrailleMode): String {
+private fun exportBraille(app: TobiApplication, translation: BrailleTranslation, format: String): String {
     return try {
-        val translation = BrailleTranslator.translate(text, mode)
         val dir = File(app.cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "tobi-braille.$format")
-        file.writeText(
-            if (format == "brf") BrailleFileFormats.toBrf(translation)
-            else BrailleFileFormats.toPef("Tobi Braille", translation, "tobi-${System.currentTimeMillis()}"),
-            charset = Charsets.UTF_8
-        )
+        val content = if (format == "brf") BrailleFileFormats.toBrf(translation)
+            else BrailleFileFormats.toPef("Tobi Braille", translation, "tobi-${System.currentTimeMillis()}")
+        val file = File.createTempFile("tobi-braille-", ".$format", dir)
+        file.writeText(content, charset = Charsets.UTF_8)
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
         app.startActivity(
             Intent.createChooser(
@@ -245,6 +245,10 @@ private fun exportBraille(app: TobiApplication, text: String, format: String, mo
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         app.getString(R.string.braille_export_done)
+    } catch (e: IllegalArgumentException) {
+        val message = e.message ?: app.getString(R.string.braille_export_failed)
+        app.speaker.speakAnnouncement(message, interrupt = true)
+        message
     } catch (e: Exception) {
         app.getString(R.string.braille_export_failed)
     }

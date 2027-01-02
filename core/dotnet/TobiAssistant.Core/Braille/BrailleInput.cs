@@ -27,13 +27,13 @@ public sealed class BrailleChordBuffer
 
     public void Release(int dot)
     {
-        if (dot is >= 1 and <= 8) _mask &= ~(1 << (dot - 1));
+        // Key-up must not remove the dot from the chord; the adapter commits on final key-up.
     }
 
     public int Take()
     {
         var m = _mask;
-        _mask = 0;
+        Clear();
         return m;
     }
 
@@ -145,6 +145,13 @@ public sealed class BrailleEditorModel
         return new BrailleTranslator().Translate(_text.ToString(), Mode);
     }
 
+    /// <summary>Export precisely the cells entered, not an inferred print re-translation.</summary>
+    public BrailleTranslation TypedTranslation() => new()
+    {
+        Cells = _cells.ToArray(), Unicode = new string(_cells.Select(BrailleTranslator.ToUnicode).ToArray()),
+        Unmapped = Array.Empty<char>(), ParagraphStarts = new[] { 0 }
+    };
+
     private void RebuildText()
     {
         var cells = _cells.ToArray();
@@ -152,7 +159,9 @@ public sealed class BrailleEditorModel
         _numeric = false; _caps = CapState.None; _lastWasCapitalSign = false;
         foreach (var m in cells)
         {
-            var p = m == 0 ? " " : Mode == BrailleMode.Computer8Dot ? (ReverseComputer(m)?.ToString() ?? "?") : CommitLiterary(m);
+            string p;
+            if (m == 0) { _numeric = false; _caps = CapState.None; _lastWasCapitalSign = false; p = " "; }
+            else p = Mode == BrailleMode.Computer8Dot ? (ReverseComputer(m)?.ToString() ?? "?") : CommitLiterary(m);
             _text.Append(p);
         }
     }
