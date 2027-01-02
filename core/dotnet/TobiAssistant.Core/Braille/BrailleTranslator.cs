@@ -49,14 +49,14 @@ public sealed class BrailleTranslator : IBrailleTranslator
         else TranslateUeb(text, cells, unmapped, paragraphStarts);
         var sb = new StringBuilder(cells.Count + paragraphStarts.Count);
         var nextBreak = 1; // ParagraphStarts[0] is always 0
-        for (var i = 0; i < cells.Count; i++)
+        for (var i = 0; i <= cells.Count; i++)
         {
-            while (nextBreak < paragraphStarts.Count && paragraphStarts[nextBreak] == i && i != 0)
+            while (nextBreak < paragraphStarts.Count && paragraphStarts[nextBreak] == i)
             {
                 sb.Append('\n');
                 nextBreak++;
             }
-            sb.Append(ToUnicode(cells[i]));
+            if (i < cells.Count) sb.Append(ToUnicode(cells[i]));
         }
         return new BrailleTranslation
         {

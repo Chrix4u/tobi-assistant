@@ -1,5 +1,6 @@
 package com.lightworldtech.tobiassistant
 
+import com.lightworldtech.tobiassistant.domain.braille.BrailleConverter
 import com.lightworldtech.tobiassistant.domain.braille.BrailleCourse
 import com.lightworldtech.tobiassistant.domain.braille.BrailleDisplayRouter
 import com.lightworldtech.tobiassistant.domain.braille.DisplayKey
@@ -216,6 +217,33 @@ class BrailleCoreTest {
         assertEquals(ascii, BrailleFileFormats.toBrf(cells, 64, 1).split("\r\n")[0])
         try { BrailleFileFormats.toBrf(cells, 40, 0); org.junit.Assert.fail("zero height") } catch (_: IllegalArgumentException) {}
         try { BrailleFileFormats.toPef("test", cells, "test", 1, 1); org.junit.Assert.fail("invalid width") } catch (_: IllegalArgumentException) {}
+    }
+
+    @Test
+    fun translation_preserves_every_paragraph_break() {
+        for (text in listOf("\nabc\n\nxyz\n", "\n\n")) {
+            for (mode in BrailleMode.entries) {
+                val r = BrailleTranslator.translate(text, mode)
+                assertEquals(text, BrailleTranslator.backTranslate(r.unicode, mode))
+            }
+        }
+    }
+
+    @Test
+    fun converter_validates_input_and_labels_incomplete_translation() {
+        val complete = BrailleConverter.convert("hello", BrailleMode.UEB_GRADE1, false)
+        assertEquals("⠓⠑⠇⠇⠕", complete.output)
+        assertTrue(complete.canExportBraille)
+        val incomplete = BrailleConverter.convert("hello ɛ", BrailleMode.UEB_GRADE1, false)
+        assertFalse(incomplete.canExportBraille)
+        assertTrue(incomplete.status.contains("ɛ"))
+        val back = BrailleConverter.convert("⠓⠑⠇⠇⠕", BrailleMode.UEB_GRADE1, true)
+        assertEquals("hello", back.output)
+        assertFalse(back.canExportBraille)
+        for (input in listOf("hello ⠁", "⡁")) {
+            try { BrailleConverter.convert(input, BrailleMode.UEB_GRADE1, true); org.junit.Assert.fail("invalid input") } catch (_: IllegalArgumentException) {}
+        }
+        try { BrailleConverter.convert("a".repeat(50001), BrailleMode.UEB_GRADE1, false); org.junit.Assert.fail("oversize") } catch (_: IllegalArgumentException) {}
     }
 
     @Test

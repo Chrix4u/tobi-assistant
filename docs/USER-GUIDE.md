@@ -151,6 +151,17 @@ display would show.
 **Android.** Braille → Write. Tap the dots (one or several fingers), then
 "Finish cell". Share as BRF or PEF from the buttons below.
 
+**Convert text or Braille (both platforms).** Open Braille → Convert.
+Choose Print text to Braille (or Unicode Braille to print), select English
+Grade 1 or Computer Braille, paste/type your input and select Convert now.
+For example, `hello` becomes `⠓⠑⠇⠇⠕`; choosing Braille to text and pasting
+those cells produces a print preview. Original paragraph breaks are retained.
+Results can be copied, print previews spoken, and complete forward
+translations exported as BRF (six-dot cells only) or PEF (including eight-dot).
+Unsupported characters are identified; incomplete forward translations
+cannot be copied as complete results or exported. Verify back-translation
+against the original; it is not contracted Grade 2. This runs locally.
+
 **Learn Braille** (both platforms): five lessons — the alphabet, numbers,
 punctuation, the three signs (capital, number, letter) and words. Tobi asks for
 a letter or sign; you dot it. A wrong chord repeats the hint.

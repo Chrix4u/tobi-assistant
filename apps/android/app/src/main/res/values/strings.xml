@@ -296,6 +296,15 @@
     <string name="braille_title">Braille</string>
     <string name="braille_tab_write">Write</string>
     <string name="braille_tab_learn">Learn</string>
+    <string name="braille_tab_convert">Convert</string>
+    <string name="braille_converter_intro">Offline text and Braille converter. Choose a direction and code. Incomplete translations cannot be exported.</string>
+    <string name="braille_to_cells">Text to Braille</string>
+    <string name="braille_to_print">Braille to text</string>
+    <string name="braille_converter_input">Text or Unicode Braille</string>
+    <string name="braille_convert_now">Convert now</string>
+    <string name="braille_converter_result">Conversion result</string>
+    <string name="braille_copy_result">Copy result</string>
+    <string name="braille_result_copied">Result copied</string>
     <string name="braille_dot_n">Braille dot %1$d</string>
     <string name="braille_mode">Braille code</string>
     <string name="braille_mode_ueb">English Grade 1</string>

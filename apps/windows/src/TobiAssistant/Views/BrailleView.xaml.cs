@@ -233,6 +233,68 @@ public partial class BrailleView : UserControl
         _window.SetStatus(message);
     }
 
+    // ------------------------------------------------------------------ converter
+    private BrailleConversion? _conversion;
+    private void ConverterChanged(object sender, RoutedEventArgs e)
+    {
+        if (ConvertResult == null || ConvertPef == null) return;
+        _conversion = null;
+        ConvertResult.Text = ""; ConvertStatus.Text = "";
+        CopyConversion.IsEnabled = SpeakConversion.IsEnabled = ConvertBrf.IsEnabled = ConvertPef.IsEnabled = false;
+    }
+
+    private void Convert_Click(object sender, RoutedEventArgs e)
+    {
+        ConverterChanged(sender, e);
+        try
+        {
+            var toPrint = ConvertDirection.SelectedIndex == 1;
+            _conversion = BrailleConverter.Convert(ConvertInput.Text,
+                ConvertMode.SelectedIndex == 1 ? BrailleMode.Computer8Dot : BrailleMode.UebGrade1, toPrint);
+            ConvertResult.Text = _conversion.Output;
+            ConvertStatus.Text = _conversion.Status;
+            CopyConversion.IsEnabled = toPrint || _conversion.CanExportBraille;
+            SpeakConversion.IsEnabled = toPrint;
+            ConvertPef.IsEnabled = _conversion.CanExportBraille;
+            ConvertBrf.IsEnabled = _conversion.CanExportBraille && _conversion.Translation!.Cells.All(cell => cell < 64);
+        }
+        catch (ArgumentException ex) { ConvertStatus.Text = ex.Message; }
+        _services.Speaker.SpeakAnnouncement(ConvertStatus.Text, interrupt: true);
+    }
+
+    private void CopyConversion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_conversion == null || !CopyConversion.IsEnabled) return;
+        try { Clipboard.SetText(_conversion.Output); _window.SetStatus("Result copied.", speak: true); }
+        catch { _window.SetStatus("The clipboard is unavailable. Try again.", speak: true); }
+    }
+
+    private void SpeakConversion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_conversion != null && SpeakConversion.IsEnabled)
+            _services.Speaker.SpeakAnnouncement(_conversion.Output, interrupt: true);
+    }
+
+    private void ConvertBrf_Click(object sender, RoutedEventArgs e) => SaveConversion(true);
+    private void ConvertPef_Click(object sender, RoutedEventArgs e) => SaveConversion(false);
+    private void SaveConversion(bool brf)
+    {
+        if (_conversion?.CanExportBraille != true) return;
+        try
+        {
+            var content = brf ? BrailleFileFormats.ToBrf(_conversion.Translation!) :
+                BrailleFileFormats.ToPef("Tobi Braille", _conversion.Translation!, "tobi-" + Guid.NewGuid());
+            var ext = brf ? "brf" : "pef";
+            var dlg = new SaveFileDialog { FileName = "tobi-conversion." + ext, Filter = $"Braille file (*.{ext})|*.{ext}" };
+            if (dlg.ShowDialog(_window) == true)
+            {
+                File.WriteAllText(dlg.FileName, content);
+                _window.SetStatus("Braille file saved.", speak: true);
+            }
+        }
+        catch (Exception ex) { _window.SetStatus("Export failed: " + ex.Message, speak: true); }
+    }
+
     // ------------------------------------------------------------------ learn
 
     private void LessonBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
