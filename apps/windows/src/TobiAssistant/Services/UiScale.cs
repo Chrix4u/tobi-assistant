@@ -27,7 +27,10 @@ public static class UiScale
         var resources = Application.Current?.Resources;
         if (resources == null) return;
         resources["Tobi.BaseFontSize"] = BaseFontSize * s;
-        resources["Tobi.DatePickerWidth"] = DatePickerWidth * s;   // 210 px at 100 %
+        // 210 px at 100 %. The field grows by half of the font growth: a short date needs about
+        // 225 px at 150 % and 275 px at 200 %, and two full-size fields would push a date-range
+        // group past the edge of a 1280 px window (seen in the 150 % render).
+        resources["Tobi.DatePickerWidth"] = DatePickerWidth + 100 * (s - 1);
         foreach (var size in TextSizes)
             resources[$"Tobi.Font{size}"] = size * s;
     }
