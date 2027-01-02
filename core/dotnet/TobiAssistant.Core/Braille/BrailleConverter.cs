@@ -29,4 +29,17 @@ public static class BrailleConverter
             : "Incomplete preview. Export blocked because these characters have no mapping: " + string.Join(" ", translation.Unmapped);
         return new(translation.Unicode, status, translation);
     }
+    public static BrailleConversion ConvertNative(string input, LiblouisTranslator engine, string table, bool toPrint)
+    {
+        if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException("Enter text or Unicode Braille first.");
+        if (input.Length > MaxCharacters) throw new ArgumentException("Convert up to 50,000 characters at a time.");
+        if (toPrint)
+            return new(engine.BackTranslate(input, table), $"Print preview from {engine.Name}. Review contractions and mathematical notation against the source.", null);
+        var translation = engine.Translate(input, table);
+        var status = translation.IsComplete
+            ? $"{engine.Name}: {translation.Cells.Count} cells. Review before embossing; ready to export."
+            : "Translation blocked because these characters are outside the validated repertoire: " + string.Join(" ", translation.Unmapped);
+        return new(translation.Unicode, status, translation);
+    }
+
 }

@@ -18,6 +18,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Build pinned Liblouis and prepare native tests
+        run: |
+          python3 scripts/prepare_liblouis.py linux --output "$RUNNER_TEMP/tobi-liblouis"
+          echo "TOBI_LIBLOUIS=$RUNNER_TEMP/tobi-liblouis" >> "$GITHUB_ENV"
       - name: Run Core tests
         run: dotnet test core/dotnet/TobiAssistant.Core.Tests/TobiAssistant.Core.Tests.csproj -c Release --logger "trx"
       - name: Verify schema migration and 10,000-record query performance (TA-001A §5)
@@ -43,6 +47,13 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Prepare pinned Windows Liblouis distribution
+        run: python scripts/prepare_liblouis.py windows --output apps/windows/src/TobiAssistant/liblouis
+      - name: Verify actual Windows native contracted and math translation
+        shell: pwsh
+        run: |
+          $env:TOBI_LIBLOUIS = Join-Path $env:GITHUB_WORKSPACE "apps/windows/src/TobiAssistant/liblouis"
+          dotnet test core/dotnet/TobiAssistant.Core.Tests/TobiAssistant.Core.Tests.csproj -c Release --filter FullyQualifiedName~LiblouisAdapterTests
       - name: Build WPF app (smoke build)
         run: dotnet build apps/windows/src/TobiAssistant/TobiAssistant.csproj -c Release
 
@@ -101,6 +112,8 @@ jobs:
       # runner (offscreen), checks layout rules and renders PNGs at several window
       # sizes, themes, font scales and pixel densities. Fails the workflow when a
       # check fails. Not a desktop session: the renders come from the software renderer.
+      - name: Prepare Windows Liblouis for UI harness
+        run: python scripts/prepare_liblouis.py windows --output apps/windows/src/TobiAssistant/liblouis
       - name: Run the UI regression render harness
         run: dotnet run --project tools/ui-screenshots -c Release -- artifacts/screenshots $env:GITHUB_WORKSPACE
 

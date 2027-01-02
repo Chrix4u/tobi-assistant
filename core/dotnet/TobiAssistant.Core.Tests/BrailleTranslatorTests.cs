@@ -376,12 +376,7 @@ public sealed class LiblouisFactAttribute : FactAttribute
     public LiblouisFactAttribute()
     {
         var dir = Environment.GetEnvironmentVariable("TOBI_LIBLOUIS");
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) || LiblouisTranslator.Load(dir) is not { } l)
-        {
-            Skip = "liblouis is not installed (set TOBI_LIBLOUIS to a folder containing liblouis and tables/)";
-            return;
-        }
-        l.Dispose();
+        if (string.IsNullOrWhiteSpace(dir)) Skip = "liblouis not requested (set TOBI_LIBLOUIS to enable native tests)";
     }
 }
 
@@ -391,12 +386,29 @@ public class LiblouisAdapterTests
     public void Native_engine_adds_contracted_braille_and_math_tables()
     {
         using var lib = LiblouisTranslator.Load(Environment.GetEnvironmentVariable("TOBI_LIBLOUIS")!)!;
+        Assert.NotNull(lib);
         Assert.Contains("en-ueb-g1.ctb", lib.Tables);
         Assert.Contains("en-ueb-g2.ctb", lib.Tables);
         var g2 = lib.Translate("the people of the world", "en-ueb-g2.ctb");
-        Assert.True(g2.Cells.Count < 22, $"contracted text should be shorter: {g2.Unicode}");
+        Assert.Equal("⠮⠀⠏⠀⠷⠀⠮⠀⠸⠺", g2.Unicode);
+        Assert.True(g2.IsComplete);
         Assert.Equal("the people of the world", lib.BackTranslate(g2.Unicode, "en-ueb-g2.ctb"));
         var g1 = lib.Translate("Hello world", "en-ueb-g1.ctb");
         Assert.Equal(new BrailleTranslator().Translate("Hello world", BrailleMode.UebGrade1).Unicode, g1.Unicode);
+    }
+    [LiblouisFact]
+    public void Native_ueb_math_and_paragraphs_roundtrip_and_unsupported_input_is_refused()
+    {
+        using var lib = LiblouisTranslator.Load(Environment.GetEnvironmentVariable("TOBI_LIBLOUIS")!)!;
+        Assert.NotNull(lib);
+        var math = lib.Translate("2 + 3 = 5", "en-ueb-g1.ctb");
+        Assert.Equal("⠼⠃⠀⠐⠖⠀⠼⠉⠀⠐⠶⠀⠼⠑", math.Unicode);
+        Assert.Equal("2 + 3 = 5", lib.BackTranslate(math.Unicode, "en-ueb-g1.ctb"));
+        var text = "\nthe people\n\nworld\n";
+        var contracted = lib.Translate(text, "en-ueb-g2.ctb");
+        Assert.Equal(text, lib.BackTranslate(contracted.Unicode, "en-ueb-g2.ctb"));
+        Assert.Throws<ArgumentException>(() => lib.Translate("hello", "../untrusted.ctb"));
+        Assert.Throws<ArgumentException>(() => lib.BackTranslate("not Braille", "en-ueb-g2.ctb"));
+        Assert.False(lib.Translate("hello 🥳", "en-ueb-g2.ctb").IsComplete);
     }
 }

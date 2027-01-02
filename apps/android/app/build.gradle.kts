@@ -17,6 +17,7 @@ android {
         targetSdk = 34
         versionCode = 7
         versionName = "0.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -70,6 +71,10 @@ android {
     }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    }
+    sourceSets.getByName("main") {
+        assets.srcDir(layout.buildDirectory.dir("generated/tobi-liblouis/assets"))
+        jniLibs.srcDir(layout.buildDirectory.dir("generated/tobi-liblouis/jniLibs"))
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -138,6 +143,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     // P0-03: a REAL org.json for JVM tests so the layout-JSON codec
@@ -145,3 +152,20 @@ dependencies {
     // no-ops JSONObject when returnDefaultValues is on.
     testImplementation("org.json:json:20240303")
 }
+
+// Do not silently ship an APK without the approved native translation module.
+val verifyPreparedLiblouis by tasks.registering {
+    doLast {
+        val root = layout.buildDirectory.dir("generated/tobi-liblouis").get().asFile
+        val needed = listOf("assets/liblouis/tables/en-ueb-g1.ctb", "assets/liblouis/tables/en-ueb-g2.ctb",
+            "assets/liblouis/licenses/COPYING.LESSER", "assets/liblouis/licenses/LIBLOUIS-NOTICE.txt",
+            "assets/liblouis/licenses/liblouis-3.40.0.tar.gz") +
+            listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").flatMap { abi ->
+                listOf("jniLibs/$abi/liblouis.so", "jniLibs/$abi/libtobi_louis_jni.so")
+            }
+        check(needed.all { root.resolve(it).isFile }) {
+            "Prepare pinned Liblouis native libraries/assets first: see docs/LIBLOUIS-DISTRIBUTION.md"
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(verifyPreparedLiblouis) }

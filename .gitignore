@@ -35,3 +35,10 @@ download/
 # perf harness build outputs
 tests/perf/bin/
 tests/perf/obj/
+
+# Pinned Liblouis build outputs, recreated by scripts/prepare_liblouis.py
+apps/windows/src/TobiAssistant/liblouis/
+apps/android/app/build/generated/tobi-liblouis/
+
+# Python tooling cache
+__pycache__/
