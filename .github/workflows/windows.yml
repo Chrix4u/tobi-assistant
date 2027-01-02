@@ -79,6 +79,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
           files: |
             download/${{ steps.version.outputs.setup }}
             download/SHA256SUMS-windows.txt
@@ -117,5 +118,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
           files: artifacts/Tobi-Assistant-windows-ui-screenshots.zip
 

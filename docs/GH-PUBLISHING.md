@@ -30,9 +30,8 @@ Repository Settings → Secrets and variables → Actions → New repository sec
 | `TOBI_KEY_PASSWORD` | from the delivered `keystore.properties` |
 | `TOBI_KEY_ALIAS` | `tobi` |
 
-Until these are set, the Android workflow builds with an **ephemeral CI key**
-and deliberately does NOT attach its APK to any release (an officially
-keysigned APK must never be replaced by a CI-keysigned one). The v0.1.0
+The Android PR and main workflows always build with an **ephemeral CI key**
+and never receive the official signing secrets or attach an APK to a release. A release tag fails if the official keystore is absent and verifies the APK signature against the independently verified v0.3.0 public certificate SHA-256 d829c84923f885a92edd05f5885a5797f9a0f34e701630888d4c30c7e734bac4. An APK signed with a different certificate is refused. See scripts/verify_android_signer.py. The v0.1.0
 release APK was signed and attached directly by the implementation engineer
 with the official keystore.
 
@@ -69,8 +68,7 @@ add a `signtool` step to `windows.yml` after `build-installer.ps1`.
 
 Until the manual device acceptance gate passes (see
 `docs/ACCESSIBILITY-TESTING-REPORT.md` §1C), releases publish as
-**pre-releases**: after CI attaches the Windows installer, edit the release
-via the API — `prerelease: true` and a title carrying "TEST CANDIDATE" — so
+**pre-releases**: the release-attachment workflows set `prerelease: true`; add a title carrying "TEST CANDIDATE" so
 nobody mistakes it for an accepted build. The official APK (official
 keystore, built locally because `TOBI_KEYSTORE_BASE64` is not configured)
 and the CI-built portable zip are attached exactly as for 0.1.2; verify
