@@ -80,3 +80,12 @@ tests and platform builds are the engineering gates; physical screen-reader
 acceptance remains open. Vision scene recognition, tutor generation,
 contract comparison, other P4–P7 functionality and platform expansion still
 remain.
+
+### Incremental P3 visual appearance candidate
+
+Original view on both platforms offers bounded local pixel sampling with
+orientation, dimensions, broad palette and near-black/near-white sample
+percentages. The spoken/shown report is explicitly measurement only. It is
+not a semantic image caption, scene or object recognition, currency
+identification, or navigation tool. Actual model-backed Vision and physical
+device acceptance remain outstanding.

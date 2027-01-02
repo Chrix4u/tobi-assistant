@@ -91,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lightworldtech.tobiassistant.R
 import com.lightworldtech.tobiassistant.TobiApplication
+import com.lightworldtech.tobiassistant.domain.PageVision
 import com.lightworldtech.tobiassistant.domain.DocumentInsights
 import com.lightworldtech.tobiassistant.domain.DocumentInsightReport
 import com.lightworldtech.tobiassistant.domain.TobiDocument
@@ -378,7 +379,8 @@ fun ReaderScreen(app: TobiApplication, documentId: Long, onBack: () -> Unit, onG
                     doc = doc,
                     page = currentPage,
                     sentenceText = sentences.at(state.sentenceIndex)?.text ?: "",
-                    followPage = { vm.jumpTo(sentences.firstOfPage(it)) }
+                    followPage = { vm.jumpTo(sentences.firstOfPage(it)) },
+                    onDescribe = vm::stop
                 )
                 else -> ReadingListView(
                     items = items,
@@ -691,11 +693,15 @@ private fun OriginalPageView(
     doc: com.lightworldtech.tobiassistant.domain.TobiDocument,
     page: Int,
     sentenceText: String,
-    followPage: (Int) -> Unit
+    followPage: (Int) -> Unit,
+    onDescribe: () -> Unit
 ) {
     var bitmap by remember(doc.id, page) { mutableStateOf<Bitmap?>(null) }
     var scale by remember(doc.id) { mutableStateOf(1f) }
     var pageDisplayed by remember(doc.id) { mutableStateOf(page) }
+    var renderedPage by remember(doc.id, page) { mutableStateOf<Int?>(null) }
+    var appearance by remember(doc.id) { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     // Keep the displayed page in sync with the spoken position.
     LaunchedEffect(page) {
@@ -706,7 +712,12 @@ private fun OriginalPageView(
     }
 
     LaunchedEffect(doc.id, pageDisplayed) {
-        bitmap = withContext(Dispatchers.IO) { renderOriginalPage(app, documentId, doc, pageDisplayed) }
+        val requested = pageDisplayed
+        renderedPage = null
+        appearance = null
+        bitmap = null
+        bitmap = withContext(Dispatchers.IO) { renderOriginalPage(app, documentId, doc, requested) }
+        if (bitmap != null) renderedPage = requested
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -791,6 +802,25 @@ private fun OriginalPageView(
             }
         }
 
+        BigButton(text = stringResource(R.string.original_view_appearance), description = stringResource(R.string.original_view_appearance),
+            enabled = bitmap != null && renderedPage == pageDisplayed,
+            onClick = {
+                val displayed = bitmap
+                if (displayed != null && renderedPage == pageDisplayed) {
+                    onDescribe()
+                    try {
+                        val rows = minOf(32, displayed.height)
+                        val columns = minOf(32, displayed.width)
+                        val pixels = IntArray(rows * columns) { pos ->
+                            val x = pos % columns; val y = pos / columns
+                            displayed.getPixel(((2L*x+1)*displayed.width/(2L*columns)).toInt(), ((2L*y+1)*displayed.height/(2L*rows)).toInt())
+                        }
+                        appearance = context.getString(R.string.original_view_appearance_page, pageDisplayed + 1) + " " +
+                            PageVision.analyze(displayed.width, displayed.height, pixels).describe()
+                    } catch (_: Exception) { appearance = context.getString(R.string.original_view_appearance_unavailable) }
+                    appearance?.let { app.speaker.speakAnnouncement(it, interrupt = true) }
+                }
+            })
         // Accessible zoom + page navigation controls (§1).
         Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surface) {
             Row(
@@ -822,6 +852,12 @@ private fun OriginalPageView(
                 }
             }
         }
+    }
+    appearance?.let { description ->
+        AlertDialog(onDismissRequest = { appearance = null },
+            title = { Text(stringResource(R.string.original_view_appearance)) },
+            text = { Text(description, modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { appearance = null }) { Text(stringResource(R.string.action_close)) } })
     }
 }
 

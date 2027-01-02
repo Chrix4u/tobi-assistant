@@ -450,6 +450,48 @@ public partial class ReaderView : UserControl
         ShowOriginalPage(_pageFollow.ViewedPage);
     }
 
+    private void DescribeOriginal_Click(object sender, RoutedEventArgs e)
+    {
+        if (_originalBitmap == null)
+        {
+            _window.SetStatus("The displayed page image is unavailable. No appearance report was generated.", speak: true);
+            return;
+        }
+        Stop_Click(sender, e);
+        try
+        {
+            var bmp = _originalBitmap;
+            var pixels = new List<uint>(1024);
+            var rows = Math.Min(32, bmp.Height);
+            var columns = Math.Min(32, bmp.Width);
+            for (var y = 0; y < rows; y++)
+                for (var x = 0; x < columns; x++)
+                    pixels.Add(unchecked((uint)bmp.GetPixel((int)((2L*x+1)*bmp.Width/(2L*columns)),
+                        (int)((2L*y+1)*bmp.Height/(2L*rows))).ToArgb()));
+            var description = $"Displayed page {_originalPage + 1}. " + PageVision.Analyze(bmp.Width, bmp.Height, pixels).Describe();
+            _services.Speaker.SpeakAnnouncement(description, interrupt: true);
+            var close = new Button { Content = "_Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+            var panel = new DockPanel { Margin = new Thickness(12) };
+            DockPanel.SetDock(close, Dock.Bottom); panel.Children.Add(close);
+            var text = new TextBox { Text = description, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, AcceptsReturn = true };
+            System.Windows.Automation.AutomationProperties.SetName(text, "Measured page appearance");
+            panel.Children.Add(text);
+            var dialog = new Window { Owner = _window, Title = "Page appearance (offline)", Content = panel,
+                Width = Math.Min(650, SystemParameters.WorkArea.Width), Height = Math.Min(440, SystemParameters.WorkArea.Height),
+                WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            dialog.SetResourceReference(Window.BackgroundProperty, "Tobi.Surface");
+            dialog.SetResourceReference(Window.ForegroundProperty, "Tobi.Text");
+            dialog.SetResourceReference(Window.FontSizeProperty, "Tobi.BaseFontSize");
+            dialog.Loaded += (_, _) => text.Focus();
+            dialog.ShowDialog();
+        }
+        catch (Exception)
+        {
+            _window.SetStatus("The displayed page could not be sampled. No appearance report was generated.", speak: true);
+        }
+    }
+
     /// <summary>Renders the original page (PDFium for PDFs, stored image for
     /// scans/photos) and overlays the reading-region highlight when line
     /// coordinates exist (§1).</summary>
