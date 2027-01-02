@@ -94,7 +94,7 @@ jobs:
 
       - name: Upload test and lint reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-and-lint-reports
           path: |
@@ -103,7 +103,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload APK (workflow artifact)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.version.outputs.apk_name }}
           path: apps/android/artifacts/${{ steps.version.outputs.apk_name }}
