@@ -126,6 +126,8 @@
                         <Button Content="Zoom _in" Style="{StaticResource Tobi.ToolButton}" Click="ZoomIn_Click" MinHeight="40"/>
                         <Button Content="_Fit page" Style="{StaticResource Tobi.ToolButton}" Click="ZoomFit_Click" MinHeight="40"/>
                     </StackPanel>
+                    <Button Content="Page _appearance" Style="{StaticResource Tobi.ToolButton}" Click="DescribeOriginal_Click" MinHeight="40"
+                            AutomationProperties.HelpText="Measure colors and brightness of the displayed page offline"/>
                     <Button x:Name="OriginalControlsToggle" Style="{StaticResource Tobi.ToolButton}"
                             Click="OriginalControlsToggle_Click" MinHeight="40"
                             AutomationProperties.Name="Original page controls"

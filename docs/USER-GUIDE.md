@@ -461,3 +461,14 @@ confidence. It does not generate conclusions or a legal summary, and no search
 result proves that something is absent from the original. No document text is
 uploaded. This feature remains a QA candidate until real device and screen-reader
 acceptance is completed.
+
+## Page appearance (offline)
+
+In Original view, choose **Page appearance**. Tobi samples pixels of the
+currently displayed page, speaks its orientation, rendered dimensions, broad
+color categories, and near-black/near-white percentages, and displays the same
+report. This is a measured visual aid, not AI object/face/currency recognition,
+lighting diagnosis, scene identification or navigation guidance. It never
+opens another page or uploads an image. The report may reflect the rendered or
+stored page rather than the physical scene. Device and screen-reader acceptance
+remain pending.
